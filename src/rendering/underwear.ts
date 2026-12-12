@@ -1,14 +1,19 @@
 import { DoubleSide, MeshStandardMaterial, type Object3D, type SkinnedMesh } from 'three';
-import { buildFittedShell } from './fitted-shell';
-import { inBra, inBriefs } from './garment-regions';
+import { buildClippedShell } from './shell-clip';
+import { braRegions, briefsRegions } from './garment-regions';
 
 /** Plum from the reference sheet. One always-on layer, not a wardrobe of outfits. */
 export const UNDERWEAR_COLOR = '#5c2e44';
 
+const BRA_BOUNDS = { minX: -0.2, maxX: 0.2, minY: 1.0, maxY: 1.45, minZ: -0.3, maxZ: 0.3 };
+const BRIEFS_BOUNDS = { minX: -0.2, maxX: 0.2, minY: 0.68, maxY: 1.05, minZ: -0.3, maxZ: 0.3 };
+
 /**
- * Bra and briefs cut from body triangles whose vertices all sit in the garment.
- * They carry the body's morph deltas, so bust, waist, and hip sliders move them.
- * Later outfits can be added as more shells beside these two.
+ * Bra and briefs clipped from the body's own triangles against exact planes (see
+ * shell-clip.ts), so their hems are straight cuts rather than following whichever
+ * triangle edges happen to sit near the boundary. They carry the body's morph deltas,
+ * so bust, waist, and hip sliders move them. Later outfits can be added as more shells
+ * beside these two.
  */
 export function attachUnderwear(root: Object3D): void {
   const body = findBody(root);
@@ -27,8 +32,8 @@ export function attachUnderwear(root: Object3D): void {
     cloth.polygonOffsetUnits = -2;
     return cloth;
   };
-  const bra = buildFittedShell(body, (x, y, z) => inBra([x, y, z]), 0.006, 1.16, true);
-  const briefs = buildFittedShell(body, (x, y, z) => inBriefs([x, y, z]), 0.006, 0.94, true);
+  const bra = buildClippedShell(body, braRegions(), 0.01, 1.16, BRA_BOUNDS);
+  const briefs = buildClippedShell(body, briefsRegions(), 0.01, 0.94, BRIEFS_BOUNDS);
   if (bra) {
     bra.name = 'Underwear.bra';
     bra.material = material();

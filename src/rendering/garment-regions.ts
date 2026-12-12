@@ -2,6 +2,7 @@
  * Body-space cuts for shells built from the test character.
  * Y is up, Z is forward. Positions were measured on the exported body.
  */
+import { axisPlane, slantPlane, type ConvexRegion } from './shell-clip';
 
 export type BodyPoint = [number, number, number];
 
@@ -30,73 +31,65 @@ export function styleUsesCards(style: 'short' | 'bob' | 'long'): boolean {
   return style === 'short';
 }
 
-/** Chest band, front cups, and shoulder straps. Arms are outside across = 0.16. */
-export function inBra(point: BodyPoint): boolean {
-  const [x, y, z] = point;
-  const across = Math.abs(x);
-  if (across > 0.155) return false;
-  const band = y >= 1.06 && y <= 1.15;
-  const cup = y >= 1.1 && y <= 1.3 && z > 0.0;
-  const strap = y >= 1.24 && y <= 1.4 && across >= 0.045 && across <= 0.12 && z > -0.02;
-  return band || cup || strap;
-}
+/**
+ * Plane regions for `buildClippedShell`. Each region is a convex piece (a list of
+ * half-spaces ANDed together); a garment with several separate pieces (a bra's band,
+ * cups, and straps) returns a union, one convex piece per array entry. Clipping the
+ * body's triangles against these planes gives a mathematically straight hem or seam,
+ * instead of the jagged edge a whole-triangle region test leaves at mesh resolution.
+ */
 
-/** Briefs from the high hip through a narrow gusset, leaving the waist bare. */
-export function inBriefs(point: BodyPoint): boolean {
-  const [x, y] = point;
-  const across = Math.abs(x);
-  if (across > 0.15 || y > 1.02 || y < 0.74) return false;
-  if (y >= 0.9) return true;
-  if (y >= 0.82) return across <= 0.13;
-  if (y >= 0.76) return across <= 0.08;
-  return across <= 0.045;
+const X = 0 as const;
+const Y = 1 as const;
+const Z = 2 as const;
+
+/** Chest band (a full ring), front cups, and two shoulder straps. */
+export function braRegions(): ConvexRegion[] {
+  const left = axisPlane(X, -0.155, true);
+  const right = axisPlane(X, 0.155, false);
+  const band: ConvexRegion = [axisPlane(Y, 1.06, true), axisPlane(Y, 1.15, false), left, right];
+  const cup: ConvexRegion = [axisPlane(Y, 1.1, true), axisPlane(Y, 1.3, false), left, right, axisPlane(Z, 0.0, true)];
+  const strapRight: ConvexRegion = [
+    axisPlane(Y, 1.24, true),
+    axisPlane(Y, 1.4, false),
+    axisPlane(X, 0.045, true),
+    axisPlane(X, 0.12, false),
+    axisPlane(Z, -0.02, true),
+  ];
+  const strapLeft: ConvexRegion = [
+    axisPlane(Y, 1.24, true),
+    axisPlane(Y, 1.4, false),
+    axisPlane(X, -0.12, true),
+    axisPlane(X, -0.045, false),
+    axisPlane(Z, -0.02, true),
+  ];
+  return [band, cup, strapRight, strapLeft];
 }
 
 /**
- * Halter mini dress. A fitted bodice (waist to under the collarbone) with an open back
- * and a small keyhole, a choker collar at the neck, and a wraparound mid-thigh skirt with
- * side slits. The side-seam lace strip is a separate overlay, see inLaceStrip below.
+ * A single wedge from the hip down through a narrow gusset. The sides taper on a slanted
+ * plane (linear in y) instead of several stacked bands, so the taper itself is smooth.
  */
-
-/** Small horizontal cutout on the upper chest, clearly above the bust and below the choker. */
-export function inHalterKeyhole(point: BodyPoint): boolean {
-  const [x, y, z] = point;
-  return y >= 1.32 && y <= 1.365 && Math.abs(x) <= 0.045 && z > 0.045;
+export function briefsRegions(): ConvexRegion[] {
+  const slope = 0.545;
+  const intercept = -0.3955;
+  const right = slantPlane([1, -slope, 0], -intercept);
+  const left = slantPlane([-1, -slope, 0], -intercept);
+  return [[axisPlane(Y, 0.72, true), axisPlane(Y, 1.02, false), right, left]];
 }
 
 /** Fitted front and sides from the waist to the base of the neck. The back stays bare. */
-export function inHalterBodice(point: BodyPoint): boolean {
-  const [x, y, z] = point;
-  const across = Math.abs(x);
-  if (across > 0.185 || y < 1.0 || y > 1.41) return false;
-  if (z < -0.02) return false;
-  return !inHalterKeyhole(point);
+export function bodiceRegions(): ConvexRegion[] {
+  return [[axisPlane(Y, 1.0, true), axisPlane(Y, 1.41, false), axisPlane(X, -0.185, true), axisPlane(X, 0.185, false), axisPlane(Z, -0.02, true)]];
 }
 
-/** High choker band that circles the neck, just below the jaw. */
-export function inHalterChoker(point: BodyPoint): boolean {
-  const [x, y, z] = point;
-  return y >= 1.4 && y <= 1.432 && Math.abs(x) <= 0.065 && z >= -0.075 && z <= 0.085;
+/** High choker band circling the neck, just below the jaw. */
+export function chokerRegions(): ConvexRegion[] {
+  return [[axisPlane(Y, 1.4, true), axisPlane(Y, 1.432, false)]];
 }
 
-/** Vertical gap on the outer side of each thigh, from the hip to mid-thigh. */
-export function inHalterSideSlit(point: BodyPoint): boolean {
-  const [x, y, z] = point;
-  const across = Math.abs(x);
-  return y >= 0.6 && y <= 0.95 && across >= 0.09 && across <= 0.19 && Math.abs(z) <= 0.045;
-}
+/** Normalised bounding box of the bodice region, for mapping a precise UV onto it. */
+export const BODICE_BOUNDS = { minX: -0.185, maxX: 0.185, minY: 1.0, maxY: 1.41 };
 
-/** Wraparound mid-thigh skirt, with the side slits left open. */
-export function inHalterSkirt(point: BodyPoint): boolean {
-  const [x, y] = point;
-  const across = Math.abs(x);
-  if (across > 0.19 || y < 0.58 || y > 1.0) return false;
-  return !inHalterSideSlit(point);
-}
-
-/** Decorative lace-up strip along the side seam, bridging the bodice and the skirt slit. */
-export function inHalterLaceStrip(point: BodyPoint): boolean {
-  const [x, y, z] = point;
-  const across = Math.abs(x);
-  return y >= 0.74 && y <= 1.32 && across >= 0.09 && across <= 0.19 && Math.abs(z) <= 0.05;
-}
+/** Small horizontal cutout on the upper chest, in bodice-normalised UV (0-1). */
+export const KEYHOLE_UV = { minU: 0.378, maxU: 0.622, minV: 0.78, maxV: 0.89 };

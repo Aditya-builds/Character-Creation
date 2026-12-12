@@ -836,15 +836,23 @@ test('the halter dress outfit toggles on and off', () => {
   assert.deepEqual(clothingModel.wornGarments(clothing), []);
 });
 
-test('garment regions stay on the body and off the face, and hair colour keeps strand brightness', () => {
-  assert.equal(garmentRegions.inHalterBodice([0.1, 1.2, 0.05]), true);
-  assert.equal(garmentRegions.inHalterBodice([0.1, 1.2, -0.05]), false);
-  assert.equal(garmentRegions.inHalterKeyhole([0, 1.33, 0.06]), true);
-  assert.equal(garmentRegions.inHalterChoker([0.02, 1.41, 0.02]), true);
-  assert.equal(garmentRegions.inHalterSkirt([0.08, 0.7, 0.08]), true);
-  assert.equal(garmentRegions.inHalterSideSlit([0.14, 0.7, 0.02]), true);
-  assert.equal(garmentRegions.inHalterSkirt([0.14, 0.7, 0.02]), false);
-  assert.equal(garmentRegions.inHalterLaceStrip([0.13, 0.9, 0.01]), true);
+function insideConvexRegion(point, planes) {
+  return planes.every((plane) => point[0] * plane.normal[0] + point[1] * plane.normal[1] + point[2] * plane.normal[2] + plane.constant <= 0);
+}
+
+function insideAnyRegion(point, regions) {
+  return regions.some((region) => insideConvexRegion(point, region));
+}
+
+test('garment plane regions stay on the body and off the face, and hair colour keeps strand brightness', () => {
+  assert.equal(insideAnyRegion([0.1, 1.2, 0.05], garmentRegions.bodiceRegions()), true);
+  assert.equal(insideAnyRegion([0.1, 1.2, -0.05], garmentRegions.bodiceRegions()), false);
+  assert.equal(insideAnyRegion([0.02, 1.41, 0.02], garmentRegions.chokerRegions()), true);
+  assert.equal(insideAnyRegion([0.02, 1.5, 0.02], garmentRegions.chokerRegions()), false);
+  assert.equal(insideAnyRegion([0.1, 1.1, 0.05], garmentRegions.braRegions()), true);
+  assert.equal(insideAnyRegion([0.3, 1.1, 0.05], garmentRegions.braRegions()), false);
+  assert.equal(insideAnyRegion([0.02, 0.95, 0], garmentRegions.briefsRegions()), true);
+  assert.equal(insideAnyRegion([0.15, 0.95, 0], garmentRegions.briefsRegions()), false);
   assert.equal(garmentRegions.inBob([0, 1.55, -0.04]), true);
   assert.equal(garmentRegions.inBob([0.02, 1.5, 0.12]), false);
   assert.equal(garmentRegions.inScalpCap([0, 1.55, -0.04]), true);
