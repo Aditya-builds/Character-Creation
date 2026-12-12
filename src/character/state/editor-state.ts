@@ -9,9 +9,12 @@ import {
   createDefaultSpecification,
   specificationsMatch,
   withNeutralParameter,
+  withNeutralSkinSetting,
   withSculpt,
+  withSkin,
   type CharacterSpecification,
 } from '../specification/document';
+import { clampSkinTone, type SkinSettingId, type SkinSettings } from '../specification/skin';
 
 const HISTORY_LIMIT = 40;
 
@@ -80,8 +83,20 @@ export function commitName(state: EditorState, name: string): EditorState {
   return remember(state, next);
 }
 
+export function previewSkin(state: EditorState, patch: Partial<SkinSettings>): EditorState {
+  const skin = { ...state.specification.skin, ...patch };
+  if (patch.tone !== undefined) skin.tone = clampSkinTone(patch.tone);
+  const next = withSkin(state.specification, skin);
+  if (specificationsMatch(state.specification, next)) return state;
+  return { ...state, specification: next };
+}
+
 export function resetParameter(state: EditorState, id: SculptParameterId): EditorState {
   return remember(state, withNeutralParameter(state.specification, id));
+}
+
+export function resetSkinSetting(state: EditorState, id: SkinSettingId): EditorState {
+  return remember(state, withNeutralSkinSetting(state.specification, id));
 }
 
 export function resetCategory(state: EditorState, category: EditorCategory): EditorState {
@@ -89,6 +104,7 @@ export function resetCategory(state: EditorState, category: EditorCategory): Edi
   for (const id of sculptIdsInCategory(category)) {
     next = withNeutralParameter(next, id);
   }
+  if (category === 'skin') next = withSkin(next, createDefaultSpecification().skin);
   return remember(state, next);
 }
 

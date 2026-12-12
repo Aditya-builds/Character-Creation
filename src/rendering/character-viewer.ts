@@ -14,6 +14,8 @@ import {
 } from './model-loader';
 import { createRenderer, disposeRenderer, resizeRenderer } from './renderer';
 import { createScene } from './scene';
+import { applySkinAppearance } from './skin-material';
+import type { SkinSettings } from '../character/specification/skin';
 
 export type ViewerHandle = {
   showBody: () => void;
@@ -27,6 +29,7 @@ export type ViewerHandle = {
   restoreAuthoredMorphs: () => void;
   readMorph: (name: string) => number;
   hasMorph: (name: string) => boolean;
+  applySkin: (settings: SkinSettings) => void;
   dispose: () => void;
 };
 
@@ -160,6 +163,9 @@ export function mountCharacterViewer(
     },
     hasMorph(name) {
       return characterRoot ? hasMorphTarget(characterRoot, name) : false;
+    },
+    applySkin(settings) {
+      if (characterRoot) applySkinAppearance(characterRoot, settings);
     },
     dispose() {
       stopped = true;

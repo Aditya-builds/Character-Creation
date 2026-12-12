@@ -25,6 +25,12 @@ Assets, all from the official CC0 system pack:
 
 No clothing was added. No subdivision was applied. Textures are 2048 or smaller.
 
+## Skin
+
+The body mesh `base` uses one material, `TestFemale.body`. Its base colour is the PNG `young_lightskinned_female_diffuse`, 2048×2048, 8-bit RGB, about 4.4 MB compressed. There is no normal map, roughness map, or metalness map. Metallic is 0 and roughness is 0.5. That one texture covers the face, body, and hands. Eyes, eyebrows, eyelashes, teeth, tongue, and hair each have their own material and are not recolored.
+
+Skin tone, undertone, freckles, and beauty marks are applied in a shader on `TestFemale.body` only. The shader divides each painted texel by the measured face colour `#e0b79c` and multiplies by the chosen tone, so the painted detail stays. Undertone is a cool, neutral, or warm shift that is scaled back to the same luminance. Freckles are a deterministic hash in the face UV island (about U 0.74–0.99, V 0.28–0.70) and fade out around the measured lip UV. Beauty marks are two fixed positions measured on the mesh: a cheek at UV 0.889, 0.449 and a chin at UV 0.978, 0.517. No extra texture is generated, and the character specification stores only the settings. The fallback model has a flat `Skin` material and no texture, so these controls stay unavailable there.
+
 ## Licence
 
 The system assets and the hm08 basemesh are CC0. Copyright 2020 Data Collection AB, Joel Palmius, and Jonas Hauquier.

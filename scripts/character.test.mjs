@@ -16,6 +16,8 @@ let adapters;
 let support;
 let sections;
 let authored;
+let skinModel;
+let skinAdjust;
 
 before(async () => {
   server = await createServer({
@@ -31,6 +33,8 @@ before(async () => {
   support = await server.ssrLoadModule('/src/character/model-adapters/adapter.ts');
   sections = await server.ssrLoadModule('/src/character/controls/sections.ts');
   authored = await server.ssrLoadModule('/src/character/model-adapters/authored.ts');
+  skinModel = await server.ssrLoadModule('/src/character/specification/skin.ts');
+  skinAdjust = await server.ssrLoadModule('/src/rendering/skin-adjust.ts');
 });
 
 after(async () => {
@@ -609,4 +613,157 @@ test('undo and redo restore a new body control without touching the other sculpt
   assert.equal(state.specification.sculpt.chestWidth, 0.1);
   state = editorState.resetCharacter(state);
   for (const id of parameters.SCULPT_PARAMETER_IDS) assert.equal(state.specification.sculpt[id], 0.5);
+});
+
+function luma(rgb) {
+  return rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
+}
+
+test('default skin is the painted tone with no freckles or beauty mark', () => {
+  const skin = skinModel.defaultSkin();
+  assert.equal(skin.tone, '#e0b79c');
+  assert.equal(skin.undertone, 'neutral');
+  assert.equal(skin.freckleIntensity, 0);
+  assert.equal(skin.beautyPlacement, 'none');
+  assert.equal(skinModel.skinToneInRange(skin.tone), true);
+  for (const preset of skinModel.SKIN_TONE_PRESETS) {
+    assert.equal(skinModel.clampSkinTone(preset.tone), preset.tone, preset.id);
+  }
+  const specification = documentModel.createDefaultSpecification();
+  assert.deepEqual(specification.skin, skin);
+});
+
+test('skin validation keeps natural tones and rejects the rest', () => {
+  const specification = documentModel.createDefaultSpecification();
+  const saved = JSON.parse(JSON.stringify(specification));
+  saved.skin.tone = '#8d552f';
+  saved.skin.undertone = 'warm';
+  saved.skin.freckleIntensity = 0.4;
+  saved.skin.freckleSize = 0.2;
+  saved.skin.beautyPlacement = 'cheek';
+  saved.skin.beautyIntensity = 0.8;
+  const restored = documentModel.validateCharacterSpecification(saved);
+  assert.equal(restored.ok, true);
+  assert.equal(restored.specification.skin.tone, '#8d552f');
+  assert.equal(restored.specification.skin.undertone, 'warm');
+  assert.equal(restored.specification.skin.beautyPlacement, 'cheek');
+  assert.equal(documentModel.specificationsMatch(restored.specification, documentModel.cloneSpecification(restored.specification)), true);
+
+  const neon = documentModel.cloneSpecification(specification);
+  neon.skin.tone = '#00ff00';
+  assert.equal(documentModel.validateCharacterSpecification(neon).ok, false);
+  const extra = documentModel.cloneSpecification(specification);
+  extra.skin.pores = 1;
+  assert.equal(documentModel.validateCharacterSpecification(extra).ok, false);
+  const missing = documentModel.cloneSpecification(specification);
+  delete missing.skin;
+  assert.equal(documentModel.validateCharacterSpecification(missing).ok, false);
+});
+
+test('skin tone, undertone, freckles, and beauty marks change the sampled colour', () => {
+  const reference = skinAdjust.paintedReferenceLinear();
+  const cheek = [0.889, 0.4486];
+  const body = [0.46, 0.34];
+  const lip = [0.9464, 0.5168];
+  const albedo = [0.62, 0.4, 0.28];
+  const neutral = skinModel.defaultSkin();
+  const unchanged = skinAdjust.adjustSkinColor(albedo, neutral, cheek, reference);
+  for (let channel = 0; channel < 3; channel += 1) {
+    assert.ok(Math.abs(unchanged[channel] - albedo[channel]) < 0.0001);
+  }
+
+  const light = skinAdjust.adjustSkinColor(albedo, { ...neutral, tone: '#edd0b4' }, cheek, reference);
+  const deep = skinAdjust.adjustSkinColor(albedo, { ...neutral, tone: '#5c3317' }, cheek, reference);
+  assert.ok(luma(light) > luma(unchanged));
+  assert.ok(luma(deep) < luma(unchanged));
+
+  const warm = skinAdjust.adjustSkinColor(albedo, { ...neutral, undertone: 'warm' }, body, reference);
+  const cool = skinAdjust.adjustSkinColor(albedo, { ...neutral, undertone: 'cool' }, body, reference);
+  assert.ok(Math.abs(luma(warm) - luma(unchanged)) < 0.02);
+  assert.ok(Math.abs(luma(cool) - luma(unchanged)) < 0.02);
+  assert.ok(warm[0] > cool[0]);
+  assert.ok(cool[2] > warm[2]);
+
+  const freckled = { ...neutral, freckleIntensity: 1, freckleSize: 0.45 };
+  let spotted = null;
+  for (let u = 80; u < 94 && !spotted; u += 1) {
+    for (let v = 36; v < 60; v += 1) {
+      const uv = [u / 100, v / 100];
+      if (skinAdjust.freckleMask(uv, 0.45) > 0.4 && skinAdjust.faceWindow(uv) > 0.8 && skinAdjust.lipWindow(uv) < 0.2) {
+        spotted = uv;
+      }
+    }
+  }
+  assert.ok(spotted, 'expected a freckle inside the face window');
+  const faceFreckles = skinAdjust.adjustSkinColor(albedo, freckled, spotted, reference);
+  const bodyFreckles = skinAdjust.adjustSkinColor(albedo, freckled, body, reference);
+  const lipFreckles = skinAdjust.adjustSkinColor(albedo, freckled, lip, reference);
+  const again = skinAdjust.adjustSkinColor(albedo, freckled, spotted, reference);
+  assert.ok(luma(faceFreckles) < luma(unchanged));
+  assert.deepEqual(faceFreckles, again);
+  assert.ok(Math.abs(luma(bodyFreckles) - luma(unchanged)) < 0.0001);
+  assert.ok(luma(lipFreckles) > luma(faceFreckles));
+
+  const marked = skinAdjust.adjustSkinColor(albedo, { ...neutral, beautyPlacement: 'cheek', beautyIntensity: 1 }, cheek, reference);
+  const unmarked = skinAdjust.adjustSkinColor(albedo, { ...neutral, beautyPlacement: 'none', beautyIntensity: 1 }, cheek, reference);
+  assert.ok(luma(marked) < luma(unchanged));
+  assert.ok(Math.abs(luma(unmarked) - luma(unchanged)) < 0.0001);
+});
+
+test('skin adjustment targets only the painted body material and allocates no texture', () => {
+  assert.equal(skinAdjust.materialReceivesSkin('TestFemale.body'), true);
+  for (const name of skinAdjust.SKIN_EXCLUDED_MATERIALS) {
+    assert.equal(skinAdjust.materialReceivesSkin(name), false, name);
+  }
+  assert.equal(skinAdjust.skinAppearanceAllocatesTextures(), false);
+  const source = skinAdjust.skinFragmentSource();
+  assert.match(source, /0\.889/);
+  assert.match(source, /0\.9775/);
+  assert.equal(source.includes('eyebrow'), false);
+  assert.equal(source.includes('uFreckleAmount'), true);
+});
+
+test('skin changes undo, redo, reset, and round-trip without touching sculpt', () => {
+  let state = editorState.createEditorState();
+  const before = state.specification;
+  state = editorState.previewSkin(state, { tone: '#8d552f', freckleIntensity: 0.6 });
+  assert.equal(editorState.canUndo(state), false);
+  state = editorState.commitPreview(state, before);
+  assert.equal(state.specification.skin.tone, '#8d552f');
+  assert.equal(state.specification.sculpt.jawWidth, 0.5);
+  state = editorState.undo(state);
+  assert.equal(state.specification.skin.tone, '#e0b79c');
+  assert.equal(state.specification.skin.freckleIntensity, 0);
+  state = editorState.redo(state);
+  assert.equal(state.specification.skin.freckleIntensity, 0.6);
+
+  state = editorState.resetSkinSetting(state, 'freckleIntensity');
+  assert.equal(state.specification.skin.freckleIntensity, 0);
+  assert.equal(state.specification.skin.tone, '#8d552f');
+  state = editorState.previewSculpt(state, 'jawWidth', 0.2);
+  state = editorState.commitPreview(state, state.specification);
+  state = editorState.resetCategory(state, 'skin');
+  assert.equal(state.specification.skin.tone, '#e0b79c');
+  assert.equal(state.specification.sculpt.jawWidth, 0.2);
+  state = editorState.resetCharacter(state);
+  assert.equal(state.specification.skin.beautyPlacement, 'none');
+  assert.equal(state.specification.sculpt.jawWidth, 0.5);
+
+  const reloaded = documentModel.validateCharacterSpecification(JSON.parse(JSON.stringify(before)));
+  assert.equal(reloaded.ok, true);
+  assert.deepEqual(reloaded.specification.skin, skinModel.defaultSkin());
+});
+
+test('skin controls are available on the painted model and unavailable without one', () => {
+  const availability = { available: () => false, reason: () => null };
+  const painted = sections.controlsForCategory('skin', availability, { available: true, reason: null });
+  assert.equal(painted.skin.available, true);
+  assert.match(painted.intro, /painted body texture/);
+  const flat = sections.controlsForCategory('skin', availability, {
+    available: false,
+    reason: 'This model has no painted skin texture, so skin tone, undertone, freckles, and beauty marks are unavailable.',
+  });
+  assert.equal(flat.skin.available, false);
+  assert.match(flat.intro, /unavailable/);
+  assert.match(flat.skin.reason, /no painted skin texture/);
 });

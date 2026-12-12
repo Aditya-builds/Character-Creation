@@ -62,11 +62,17 @@ export type ControlSection = {
   controls: ControlModel[];
 };
 
+export type SkinAvailability = {
+  available: boolean;
+  reason: string | null;
+};
+
 export type CategoryPanel = {
   category: EditorCategory;
   label: string;
   intro: string;
   sections: ControlSection[];
+  skin?: SkinAvailability;
 };
 
 export type SculptAvailability = {
@@ -147,7 +153,11 @@ const BODY_UNAVAILABLE: ControlModel[] = [
   note('body.shape', 'Body-type presets', 'Slimmer or fuller proportions come from the width and thickness sliders. There is no body-type target.'),
 ];
 
-export function controlsForCategory(category: EditorCategory, availability: SculptAvailability): CategoryPanel {
+export function controlsForCategory(
+  category: EditorCategory,
+  availability: SculptAvailability,
+  skin: SkinAvailability = { available: false, reason: 'This model has no painted skin texture to adjust.' },
+): CategoryPanel {
   const label = EDITOR_CATEGORIES.find((entry) => entry.id === category)?.label ?? category;
   if (category === 'face') {
     return {
@@ -169,17 +179,11 @@ export function controlsForCategory(category: EditorCategory, availability: Scul
     return {
       category,
       label,
-      intro: 'This character uses one painted skin texture. These controls are not connected.',
-      sections: [
-        {
-          title: 'Skin',
-          controls: [
-            color('skin.tone', 'Skin tone', DEFAULT_PLAYER_APPEARANCE.skin.skinTone),
-            choices('skin.undertone', 'Undertone', 'skin-undertone'),
-            choices('skin.detail', 'Freckles, beauty marks, and skin detail', 'skin-detail'),
-          ],
-        },
-      ],
+      intro: skin.available
+        ? 'Tone and undertone recolour the painted body texture and keep its detail. Freckles and beauty marks are drawn on the face. Eyes, teeth, tongue, hair, brows, and lashes stay on their own materials.'
+        : 'This model has no painted skin texture, so skin tone, undertone, freckles, and beauty marks are unavailable.',
+      sections: [],
+      skin,
     };
   }
   if (category === 'hair') {

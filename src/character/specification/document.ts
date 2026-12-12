@@ -5,12 +5,23 @@ import {
   isSculptParameterId,
   type SculptParameterId,
 } from './parameters';
+import {
+  SKIN_SETTING_IDS,
+  clampUnit,
+  defaultSkin,
+  isBeautyPlacement,
+  isSkinUndertone,
+  skinToneInRange,
+  type SkinSettings,
+  type SkinSettingId,
+} from './skin';
 
 /** Plain character data. No Three.js objects, DOM nodes, or morph target names. */
 export type CharacterSpecification = {
   version: typeof CHARACTER_SPECIFICATION_VERSION;
   name: string;
   sculpt: Record<SculptParameterId, number>;
+  skin: SkinSettings;
 };
 
 export type SpecificationResult =
@@ -19,7 +30,8 @@ export type SpecificationResult =
 
 export const CHARACTER_NAME_LIMIT = 80;
 
-const DOCUMENT_KEYS = ['version', 'name', 'sculpt'] as const;
+const DOCUMENT_KEYS = ['version', 'name', 'sculpt', 'skin'] as const;
+const SKIN_KEYS = SKIN_SETTING_IDS;
 
 export function neutralSculpt(): Record<SculptParameterId, number> {
   const sculpt = {} as Record<SculptParameterId, number>;
@@ -32,6 +44,7 @@ export function createDefaultSpecification(name = 'New character'): CharacterSpe
     version: CHARACTER_SPECIFICATION_VERSION,
     name,
     sculpt: neutralSculpt(),
+    skin: defaultSkin(),
   };
 }
 
@@ -40,6 +53,7 @@ export function cloneSpecification(specification: CharacterSpecification): Chara
     version: specification.version,
     name: specification.name,
     sculpt: { ...specification.sculpt },
+    skin: { ...specification.skin },
   };
 }
 
@@ -58,9 +72,28 @@ export function withNeutralParameter(specification: CharacterSpecification, id: 
   return withSculpt(specification, id, SCULPT_PARAMETERS[id].neutral);
 }
 
+export function withSkin(specification: CharacterSpecification, skin: SkinSettings): CharacterSpecification {
+  const next = cloneSpecification(specification);
+  next.skin = {
+    tone: skin.tone,
+    undertone: skin.undertone,
+    freckleIntensity: clampUnit(skin.freckleIntensity, defaultSkin().freckleIntensity),
+    freckleSize: clampUnit(skin.freckleSize, defaultSkin().freckleSize),
+    beautyPlacement: skin.beautyPlacement,
+    beautyIntensity: clampUnit(skin.beautyIntensity, defaultSkin().beautyIntensity),
+  };
+  return next;
+}
+
+export function withNeutralSkinSetting(specification: CharacterSpecification, id: SkinSettingId): CharacterSpecification {
+  return withSkin(specification, { ...specification.skin, [id]: defaultSkin()[id] });
+}
+
 export function specificationsMatch(left: CharacterSpecification, right: CharacterSpecification): boolean {
   if (left.version !== right.version || left.name !== right.name) return false;
-  return SCULPT_PARAMETER_IDS.every((id) => left.sculpt[id] === right.sculpt[id]);
+  const sculptMatches = SCULPT_PARAMETER_IDS.every((id) => left.sculpt[id] === right.sculpt[id]);
+  const skinMatches = SKIN_SETTING_IDS.every((id) => left.skin[id] === right.skin[id]);
+  return sculptMatches && skinMatches;
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -104,8 +137,37 @@ export function validateCharacterSpecification(value: unknown): SpecificationRes
   }
   const sculpt = {} as Record<SculptParameterId, number>;
   for (const id of SCULPT_PARAMETER_IDS) sculpt[id] = value.sculpt[id] as number;
+  if (!isPlainRecord(value.skin)) return { ok: false, reason: 'Character skin data is missing or malformed.' };
+  const skinKeys = Object.getOwnPropertyNames(value.skin);
+  for (const key of skinKeys) {
+    if (!SKIN_KEYS.includes(key as SkinSettingId)) return { ok: false, reason: `Unknown skin property "${key}".` };
+  }
+  for (const key of SKIN_KEYS) {
+    if (!Object.hasOwn(value.skin, key)) return { ok: false, reason: `Character skin data is missing ${key}.` };
+  }
+  const tone = value.skin.tone;
+  if (typeof tone !== 'string' || !skinToneInRange(tone)) {
+    return { ok: false, reason: 'Skin tone must be a natural skin colour.' };
+  }
+  const normalizedTone = tone.trim().toLowerCase();
+  if (!isSkinUndertone(value.skin.undertone)) return { ok: false, reason: 'Skin undertone is unsupported.' };
+  if (!isBeautyPlacement(value.skin.beautyPlacement)) return { ok: false, reason: 'Beauty mark placement is unsupported.' };
+  for (const key of ['freckleIntensity', 'freckleSize', 'beautyIntensity'] as const) {
+    const amount = value.skin[key];
+    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0 || amount > 1) {
+      return { ok: false, reason: `${key} must be between 0 and 1.` };
+    }
+  }
+  const skin: SkinSettings = {
+    tone: normalizedTone,
+    undertone: value.skin.undertone,
+    freckleIntensity: value.skin.freckleIntensity as number,
+    freckleSize: value.skin.freckleSize as number,
+    beautyPlacement: value.skin.beautyPlacement,
+    beautyIntensity: value.skin.beautyIntensity as number,
+  };
   return {
     ok: true,
-    specification: { version: CHARACTER_SPECIFICATION_VERSION, name, sculpt },
+    specification: { version: CHARACTER_SPECIFICATION_VERSION, name, sculpt, skin },
   };
 }

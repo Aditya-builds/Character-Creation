@@ -6,7 +6,8 @@ import type { ModelAdapter } from './character/model-adapters/adapter';
 import type { MorphSurface } from './character/model-adapters/surface';
 import { renderDebugPanel } from './character/controls/debug-panel';
 import { renderCategoryPanel, syncSculptInputs } from './character/controls/panel';
-import { controlsForCategory, type SculptAvailability } from './character/controls/sections';
+import { renderSkinPanel } from './character/controls/skin-panel';
+import { controlsForCategory, type SculptAvailability, type SkinAvailability } from './character/controls/sections';
 import {
   canRedo,
   canUndo,
@@ -14,11 +15,13 @@ import {
   commitPreview,
   createEditorState,
   previewSculpt,
+  previewSkin,
   redo,
   replaceSculptValues,
   resetCategory,
   resetCharacter,
   resetParameter,
+  resetSkinSetting,
   selectCategory,
   undo,
   type EditorState,
@@ -30,6 +33,7 @@ import {
   type SculptParameterId,
 } from './character/specification/parameters';
 import type { CharacterSpecification } from './character/specification/document';
+import type { SkinSettings } from './character/specification/skin';
 import { mountCharacterViewer, type ViewerHandle } from './rendering/character-viewer';
 import './style.css';
 
@@ -46,6 +50,7 @@ let loadError: string | null = null;
 let currentView: 'body' | 'front' | 'face' | 'side' | 'rear' | null = null;
 let gestureBefore: CharacterSpecification | null = null;
 let morphNames: string[] = [];
+let skinSupport: SkinAvailability = { available: false, reason: 'The character is still loading.' };
 
 const app = document.createElement('div');
 app.className = 'app';
@@ -198,7 +203,11 @@ if (checked.ok) {
       set: (name, value) => viewer?.setMorph(name, value),
     };
     morphNames = character.morphNames;
+    skinSupport = character.modelId === 'mpfb-test-female' && !character.usedFallback
+      ? { available: true, reason: null }
+      : { available: false, reason: 'This model has no painted skin texture, so skin tone, undertone, freckles, and beauty marks are unavailable.' };
     adapter.applyAll(surface, state.specification);
+    viewer?.applySkin(state.specification.skin);
     modelStatus.textContent = character.usedFallback ? `${character.modelLabel} · fallback` : character.modelLabel;
     for (const button of viewButtonElements) button.disabled = false;
     resetView.disabled = false;
@@ -258,19 +267,43 @@ function paintNav(): void {
 }
 
 function paintPanel(): void {
-  renderCategoryPanel(inspector, controlsForCategory(state.category, availability()), state.specification.sculpt, {
-    onBegin: () => {
-      if (!gestureBefore) gestureBefore = state.specification;
-    },
+  const panel = controlsForCategory(state.category, availability(), skinSupport);
+  if (panel.skin) {
+    renderSkinPanel(inspector, panel, state.specification.skin, {
+      onBegin: beginGesture,
+      onTone: (tone) => updateSkin({ tone }),
+      onCommit: () => {
+        commitGesture();
+        paint();
+      },
+      onUndertone: (undertone) => commitSkin({ undertone }),
+      onFreckleIntensity: (freckleIntensity) => updateSkin({ freckleIntensity }),
+      onFreckleSize: (freckleSize) => updateSkin({ freckleSize }),
+      onBeautyPlacement: (beautyPlacement) => commitSkin({ beautyPlacement }),
+      onBeautyIntensity: (beautyIntensity) => updateSkin({ beautyIntensity }),
+      onResetSetting: (id) => {
+        gestureBefore = null;
+        state = resetSkinSetting(state, id);
+        viewer?.applySkin(state.specification.skin);
+        paint();
+      },
+      onResetCategory: () => {
+        gestureBefore = null;
+        state = resetCategory(state, 'skin');
+        viewer?.applySkin(state.specification.skin);
+        paint();
+      },
+      onResetCharacter: resetWholeCharacter,
+    });
+    return;
+  }
+  renderCategoryPanel(inspector, panel, state.specification.sculpt, {
+    onBegin: beginGesture,
     onInput: (id, value) => {
       state = previewSculpt(state, id, value);
       if (surface) adapter.applyParameter(surface, id, state.specification.sculpt[id]);
     },
-    onCommit: () => {
-      if (gestureBefore) state = commitPreview(state, gestureBefore);
-      gestureBefore = null;
-      paintHistory();
-    },
+    onCommit: commitGesture,
     onResetParameter: (id) => {
       gestureBefore = null;
       state = resetParameter(state, id);
@@ -283,14 +316,41 @@ function paintPanel(): void {
       if (surface) adapter.applyAll(surface, state.specification);
       paint();
     },
-    onResetCharacter: () => {
-      gestureBefore = null;
-      state = resetCharacter(state);
-      viewer?.restoreAuthoredMorphs();
-      if (surface) adapter.applyAll(surface, state.specification);
-      paint();
-    },
+    onResetCharacter: resetWholeCharacter,
   });
+}
+
+function beginGesture(): void {
+  if (!gestureBefore) gestureBefore = state.specification;
+}
+
+function commitGesture(): void {
+  if (gestureBefore) state = commitPreview(state, gestureBefore);
+  gestureBefore = null;
+  paintHistory();
+}
+
+function updateSkin(patch: Partial<SkinSettings>): void {
+  state = previewSkin(state, patch);
+  viewer?.applySkin(state.specification.skin);
+}
+
+function commitSkin(patch: Partial<SkinSettings>): void {
+  gestureBefore = null;
+  const before = state.specification;
+  state = previewSkin(state, patch);
+  state = commitPreview(state, before);
+  viewer?.applySkin(state.specification.skin);
+  paint();
+}
+
+function resetWholeCharacter(): void {
+  gestureBefore = null;
+  state = resetCharacter(state);
+  viewer?.restoreAuthoredMorphs();
+  if (surface) adapter.applyAll(surface, state.specification);
+  viewer?.applySkin(state.specification.skin);
+  paint();
 }
 
 function paintHistory(): void {
@@ -317,6 +377,7 @@ function applyHistory(next: EditorState): void {
   gestureBefore = null;
   state = next;
   if (surface) adapter.applyAll(surface, state.specification);
+  viewer?.applySkin(state.specification.skin);
   paint();
 }
 
