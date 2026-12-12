@@ -11,7 +11,7 @@ This file is a pipeline test. It does not replace `assets/models/base-human.glb`
 
 Blender 5.4.0 Alpha (hash 353a351c3e3f) with MPFB 2.0.18, in an isolated Blender profile. The open Blender session was not modified.
 
-The character is an adult female (gender 0, age 0.5, caucasian 1, other macros at 0.5) on the MakeHuman hm08 basemesh. Helpers were removed. The game-engine rig has 53 bones. 44 modelling targets were loaded as shape keys at weight 0, plus two macro keys. The body and the rest bones were rotated 180 degrees around Z so the face points the same way as the production model. The eyes, eyebrows, eyelashes, teeth, and tongue were then seated on the front of the head. The first export had left them on the back, which showed the red eye sockets and mouth interior painted into the skin texture.
+The character is an adult female (gender 0, age 0.5, caucasian 1, other macros at 0.5) on the MakeHuman hm08 basemesh. Helpers were removed. The game-engine rig has 53 bones. 44 modelling targets were loaded as shape keys at weight 0, plus two macro keys. The body and the rest bones were rotated 180 degrees around Z so the face points the same way as the production model. The eyes, eyebrows, eyelashes, teeth, and tongue were then seated on the front of the head. The first export had left them on the back, which showed the red eye sockets and mouth interior painted into the skin texture. The hair cap was still facing the back of the skull, and the tongue still sat just behind the neck. The hair was turned to match the body and seated on the scalp, and the tongue and teeth were moved forward into the mouth.
 
 Assets, all from the official CC0 system pack:
 
