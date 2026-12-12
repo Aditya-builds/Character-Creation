@@ -253,6 +253,8 @@ async function loadModel(id: CharacterModelId): Promise<LoadedCharacter> {
       boneCount = Math.max(boneCount, skinned.skeleton?.bones.length ?? 0);
       if (mesh.geometry.getAttribute('skinIndex')) weightedMeshes += 1;
     }
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
     triangles += triangleCount(mesh.geometry);
     morphTargets += mesh.morphTargetInfluences?.length ?? 0;
   }

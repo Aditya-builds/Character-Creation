@@ -12,7 +12,13 @@ export type ShellAccept = (x: number, y: number, z: number) => boolean;
  * A new skinned mesh that copies a region of the body, pushed out along the outward normal,
  * and carries the same morph deltas so sculpt controls move the shell with the skin.
  */
-export function buildFittedShell(source: SkinnedMesh, accept: ShellAccept, offset: number, centerY: number): SkinnedMesh | null {
+export function buildFittedShell(
+  source: SkinnedMesh,
+  accept: ShellAccept,
+  offset: number,
+  centerY: number,
+  requireAllVertices = false,
+): SkinnedMesh | null {
   const geometry = source.geometry;
   const position = geometry.getAttribute('position');
   const normal = geometry.getAttribute('normal');
@@ -24,7 +30,6 @@ export function buildFittedShell(source: SkinnedMesh, accept: ShellAccept, offse
   const usedTriangles: number[] = [];
   const remap = new Map<number, number>();
   const order: number[] = [];
-  const corner = new Vector3();
 
   const remember = (vertex: number) => {
     const existing = remap.get(vertex);
@@ -35,18 +40,23 @@ export function buildFittedShell(source: SkinnedMesh, accept: ShellAccept, offse
     return next;
   };
 
-  const midpoint = new Vector3();
   for (let triangle = 0; triangle < index.count; triangle += 3) {
     const a = index.getX(triangle);
     const b = index.getX(triangle + 1);
     const c = index.getX(triangle + 2);
-    corner.fromBufferAttribute(position, a);
-    midpoint.copy(corner);
-    corner.fromBufferAttribute(position, b);
-    midpoint.add(corner);
-    corner.fromBufferAttribute(position, c);
-    midpoint.add(corner).multiplyScalar(1 / 3);
-    if (!accept(midpoint.x, midpoint.y, midpoint.z)) continue;
+    const ax = position.getX(a);
+    const ay = position.getY(a);
+    const az = position.getZ(a);
+    const bx = position.getX(b);
+    const by = position.getY(b);
+    const bz = position.getZ(b);
+    const cx = position.getX(c);
+    const cy = position.getY(c);
+    const cz = position.getZ(c);
+    const inside = requireAllVertices
+      ? accept(ax, ay, az) && accept(bx, by, bz) && accept(cx, cy, cz)
+      : accept((ax + bx + cx) / 3, (ay + by + cy) / 3, (az + bz + cz) / 3);
+    if (!inside) continue;
     usedTriangles.push(remember(a), remember(b), remember(c));
   }
   if (usedTriangles.length === 0) return null;

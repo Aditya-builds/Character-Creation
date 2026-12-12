@@ -7,7 +7,7 @@ import type { SculptParameterId } from '../specification/parameters';
  * Left and right channels share one slider.
  * The authored macro keys and torso-scale-horiz are intentionally unmapped.
  */
-const MPFB_MAPPINGS: Record<SculptParameterId, MorphPair> = {
+const MPFB_MAPPINGS: Partial<Record<SculptParameterId, MorphPair>> = {
   eyeHeight: {
     decrease: ['l-eye-height1-decr', 'r-eye-height1-decr'],
     increase: ['l-eye-height1-incr', 'r-eye-height1-incr'],

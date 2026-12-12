@@ -1,6 +1,6 @@
 import { Color, Scene } from 'three';
 
-const STUDIO = '#e7e0d6';
+const STUDIO = '#d5d0c8';
 
 export function createScene(): Scene {
   const scene = new Scene();

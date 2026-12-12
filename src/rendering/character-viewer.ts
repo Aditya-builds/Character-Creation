@@ -1,5 +1,21 @@
-import { Box3, Mesh, MeshStandardMaterial, CircleGeometry, type Object3D } from 'three';
+import {
+  Box3,
+  Color,
+  Mesh,
+  MeshPhysicalMaterial,
+  MeshStandardMaterial,
+  CircleGeometry,
+  PMREMGenerator,
+  SkinnedMesh,
+  type Object3D,
+} from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { applyBodyHeight, applyBodyShape, installBodyShapes } from './body-shape';
+import { applyMannequin } from './mannequin';
+import { attachUnderwear } from './underwear';
+import { applyOutfit } from './outfits/halter-dress';
+import type { SculptParameterId } from '../character/specification/parameters';
 import { createCamera, frameBounds, type CameraFrame, type CameraSide } from './camera';
 import { addLighting } from './lighting';
 import {
@@ -33,7 +49,9 @@ export type ViewerHandle = {
   readMorph: (name: string) => number;
   hasMorph: (name: string) => boolean;
   applySkin: (settings: SkinSettings) => void;
-  applyWardrobe: (hair: HairSettings, clothing: ClothingSettings) => void;
+  applyWardrobe: (hair: HairSettings) => void;
+  applyOutfit: (clothing: ClothingSettings) => void;
+  syncFigure: (sculpt: Record<SculptParameterId, number>, reframe?: boolean) => void;
   dispose: () => void;
 };
 
@@ -56,9 +74,14 @@ export function mountCharacterViewer(
   controls.maxPolarAngle = Math.PI * 0.92;
   controls.minPolarAngle = 0.08;
 
+  const pmrem = new PMREMGenerator(renderer);
+  const environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environment = environment;
+  pmrem.dispose();
+
   const floor = new Mesh(
     new CircleGeometry(2.4, 48),
-    new MeshStandardMaterial({ color: '#d9d0c4', roughness: 0.92, metalness: 0 }),
+    new MeshStandardMaterial({ color: '#cfc6bc', roughness: 0.92, metalness: 0 }),
   );
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
@@ -67,6 +90,7 @@ export function mountCharacterViewer(
   let frame = 0;
   let stopped = false;
   let characterRoot: Object3D | null = null;
+  let bodyMesh: SkinnedMesh | null = null;
   let authoredMorphs = new Map<string, number>();
   let bounds: Box3 | null = null;
   let headBounds: Box3 | null = null;
@@ -119,6 +143,13 @@ export function mountCharacterViewer(
     .then((character) => {
       if (stopped) return;
       characterRoot = character.root;
+      bodyMesh = skinnedBody(character.root);
+      if (bodyMesh) {
+        applyMannequin(character.root);
+        installBodyShapes(bodyMesh);
+        attachUnderwear(character.root);
+        upgradeSkin(character.root);
+      }
       authoredMorphs = captureMorphInfluences(character.root);
       scene.add(character.root);
       bounds = character.bounds;
@@ -171,8 +202,27 @@ export function mountCharacterViewer(
     applySkin(settings) {
       if (characterRoot) applySkinAppearance(characterRoot, settings);
     },
-    applyWardrobe(hair, clothing) {
-      if (characterRoot) applyWardrobe(characterRoot, hair, clothing);
+    applyWardrobe(hair) {
+      if (characterRoot) applyWardrobe(characterRoot, hair);
+    },
+    applyOutfit(clothing) {
+      if (characterRoot && bodyMesh) applyOutfit(characterRoot, bodyMesh, clothing);
+    },
+    syncFigure(sculpt, reframe = false) {
+      if (!characterRoot || !bodyMesh) return;
+      applyBodyShape(characterRoot, sculpt);
+      applyBodyHeight(characterRoot, bodyMesh, sculpt.height);
+      const box = new Box3().setFromObject(characterRoot);
+      const span = box.max.y - box.min.y;
+      if (span > 0.2) {
+        bounds = box;
+        const head = box.clone();
+        head.min.y = box.max.y - span * 0.2;
+        headBounds = head;
+        controls.minDistance = Math.max(0.35, span * 0.22);
+        controls.maxDistance = Math.max(4, span * 4.2);
+      }
+      if (reframe && preset !== 'free') showPreset(preset === 'face' ? 'face' : preset);
     },
     dispose() {
       stopped = true;
@@ -190,7 +240,45 @@ export function mountCharacterViewer(
         const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
         for (const material of materials) material.dispose();
       });
+      environment.dispose();
       disposeRenderer(renderer);
     },
   };
+}
+
+function skinnedBody(root: Object3D): SkinnedMesh | null {
+  let found: SkinnedMesh | null = null;
+  let morphs = 0;
+  root.traverse((object) => {
+    const mesh = object as SkinnedMesh;
+    if (!mesh.isSkinnedMesh) return;
+    const count = mesh.morphTargetInfluences?.length ?? 0;
+    if (count > morphs) {
+      found = mesh;
+      morphs = count;
+    }
+  });
+  return found;
+}
+
+function upgradeSkin(root: Object3D): void {
+  root.traverse((object) => {
+    const mesh = object as Mesh;
+    if (!mesh.isMesh) return;
+    const source = mesh.material;
+    if (!(source instanceof MeshStandardMaterial) || source.name !== 'TestFemale.body') return;
+    if (source instanceof MeshPhysicalMaterial && source.sheen > 0) return;
+    const next = new MeshPhysicalMaterial({
+      map: source.map,
+      name: source.name,
+      color: '#ffffff',
+      roughness: 0.48,
+      metalness: 0,
+      sheen: 0.18,
+      sheenRoughness: 0.7,
+      sheenColor: new Color('#e4c4b0'),
+      envMapIntensity: 0.28,
+    });
+    mesh.material = next;
+  });
 }

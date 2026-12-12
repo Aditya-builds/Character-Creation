@@ -1,4 +1,4 @@
-import { SRGBColorSpace, VSMShadowMap, WebGLRenderer } from 'three';
+import { ACESFilmicToneMapping, SRGBColorSpace, VSMShadowMap, WebGLRenderer } from 'three';
 import type { PerspectiveCamera } from 'three';
 
 const MAX_PIXEL_RATIO = 1.5;
@@ -12,6 +12,8 @@ export function createRenderer(canvas: HTMLCanvasElement): WebGLRenderer {
   });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
   renderer.outputColorSpace = SRGBColorSpace;
+  renderer.toneMapping = ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.92;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = VSMShadowMap;
   return renderer;

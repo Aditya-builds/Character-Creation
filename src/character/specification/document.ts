@@ -27,9 +27,7 @@ import {
 import {
   CLOTHING_SETTING_IDS,
   defaultClothing,
-  isClothingBottom,
   isClothingOutfit,
-  isClothingTop,
   type ClothingSettingId,
   type ClothingSettings,
 } from './clothing';
@@ -59,11 +57,18 @@ export function neutralSculpt(): Record<SculptParameterId, number> {
   return sculpt;
 }
 
+/** The reference body. Face controls stay on the exported neutral. */
+export function referenceSculpt(): Record<SculptParameterId, number> {
+  const sculpt = {} as Record<SculptParameterId, number>;
+  for (const id of SCULPT_PARAMETER_IDS) sculpt[id] = SCULPT_PARAMETERS[id].start;
+  return sculpt;
+}
+
 export function createDefaultSpecification(name = 'New character'): CharacterSpecification {
   return {
     version: CHARACTER_SPECIFICATION_VERSION,
     name,
-    sculpt: neutralSculpt(),
+    sculpt: referenceSculpt(),
     skin: defaultSkin(),
     hair: defaultHair(),
     clothing: defaultClothing(),
@@ -93,7 +98,7 @@ export function withSculpt(specification: CharacterSpecification, id: SculptPara
 }
 
 export function withNeutralParameter(specification: CharacterSpecification, id: SculptParameterId): CharacterSpecification {
-  return withSculpt(specification, id, SCULPT_PARAMETERS[id].neutral);
+  return withSculpt(specification, id, SCULPT_PARAMETERS[id].start);
 }
 
 export function withSkin(specification: CharacterSpecification, skin: SkinSettings): CharacterSpecification {
@@ -132,14 +137,7 @@ export function withNeutralHairSetting(specification: CharacterSpecification, id
 
 export function withClothing(specification: CharacterSpecification, clothing: ClothingSettings): CharacterSpecification {
   const next = cloneSpecification(specification);
-  next.clothing = {
-    top: clothing.top,
-    bottom: clothing.bottom,
-    outfit: clothing.outfit,
-    topColor: normalizeHex(clothing.topColor) ?? defaultClothing().topColor,
-    bottomColor: normalizeHex(clothing.bottomColor) ?? defaultClothing().bottomColor,
-    outfitColor: normalizeHex(clothing.outfitColor) ?? defaultClothing().outfitColor,
-  };
+  next.clothing = { outfit: clothing.outfit };
   return next;
 }
 
@@ -258,21 +256,8 @@ export function validateCharacterSpecification(value: unknown): SpecificationRes
   for (const key of CLOTHING_SETTING_IDS) {
     if (!Object.hasOwn(value.clothing, key)) return { ok: false, reason: `Character clothing data is missing ${key}.` };
   }
-  if (!isClothingTop(value.clothing.top)) return { ok: false, reason: 'Top is unsupported.' };
-  if (!isClothingBottom(value.clothing.bottom)) return { ok: false, reason: 'Bottom is unsupported.' };
   if (!isClothingOutfit(value.clothing.outfit)) return { ok: false, reason: 'Outfit is unsupported.' };
-  for (const key of ['topColor', 'bottomColor', 'outfitColor'] as const) {
-    const color = value.clothing[key];
-    if (typeof color !== 'string' || !isHairHex(color)) return { ok: false, reason: `${key} must be a hex colour.` };
-  }
-  const clothing: ClothingSettings = {
-    top: value.clothing.top,
-    bottom: value.clothing.bottom,
-    outfit: value.clothing.outfit,
-    topColor: normalizeHex(value.clothing.topColor as string) ?? defaultClothing().topColor,
-    bottomColor: normalizeHex(value.clothing.bottomColor as string) ?? defaultClothing().bottomColor,
-    outfitColor: normalizeHex(value.clothing.outfitColor as string) ?? defaultClothing().outfitColor,
-  };
+  const clothing: ClothingSettings = { outfit: value.clothing.outfit };
   return {
     ok: true,
     specification: { version: CHARACTER_SPECIFICATION_VERSION, name, sculpt, skin, hair, clothing },

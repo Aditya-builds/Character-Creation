@@ -31,6 +31,12 @@ The body mesh `base` uses one material, `TestFemale.body`. Its base colour is th
 
 Skin tone, undertone, freckles, and beauty marks are applied in a shader on `TestFemale.body` only. The shader divides each painted texel by the measured face colour `#e0b79c` and multiplies by the chosen tone, so the painted detail stays. Undertone is a cool, neutral, or warm shift that is scaled back to the same luminance. Freckles are a deterministic hash in the face UV island (about U 0.74–0.99, V 0.28–0.70) and fade out around the measured lip UV. Beauty marks are two fixed positions measured on the mesh: a cheek at UV 0.889, 0.449 and a chin at UV 0.978, 0.517. No extra texture is generated, and the character specification stores only the settings. The fallback model has a flat `Skin` material and no texture, so these controls stay unavailable there.
 
+## Reference body
+
+The editor opens on a reference figure rather than the exported average: about 178 cm tall, with a 91 cm bust, a 61 cm waist, and 91 cm hips, long legs, and pale skin. Height scales the whole scene graph. Waist, hips, bust, thighs, and leg length use the exported shape keys. Bust projection, the seat, the thighs, and a little extra waist shape also use runtime deltas in `src/rendering/body-shape.ts`, because the exported bust and thigh keys only move the surface by about a centimetre.
+
+The body stays covered by a plum bra and briefs generated from the body mesh (`src/rendering/underwear.ts`), so those sliders move the cloth. Nipple colour is painted out of the skin texture, and the groin is relaxed to a smooth surface (`src/rendering/mannequin.ts`). No extra mesh file was added. The body is still the CC0 MakeHuman hm08 mesh described above.
+
 ## Hair and clothing
 
 The hair mesh is `short04`: 983 vertices, 1,050 triangles, a card cap with the RGBA texture `short04_diffuse` (2048×2048). It is skinned to the body skeleton and has no morph targets. It covers the top of the head and leaves the back of the skull bare. Eyebrows and eyelashes are separate materials and are not recolored.
@@ -39,9 +45,11 @@ Short hair keeps those cards and adds a shell over the back of the head, generat
 
 Hair colour on the cards divides each texel by the painted hair colour `#222323` and multiplies by the chosen colour, so the strand variation remains. Highlight strength tints the brighter strands. The shells use the same colour, darker at the roots, over a generated strand texture. Eyebrows and eyelashes are separate materials and are not recolored.
 
-Clothing is not in the exported model. The t-shirt, trousers, and dress are shells cut from this body, pushed out from the body centre, with the body's morph deltas and skin weights copied on. A dress is worn alone. The t-shirt and trousers can be worn together. Colour multiplies a generated weave. In the viewport these shells still leave gaps: the shirt does not cover the chest cleanly, the sleeves break along the arms, and the trousers open along the inner leg. They are body-surface cuts, not tailored patterns. Shoes and the other catalogue garments have no mesh and are not listed. The shells carry the same shape-key deltas, so sculpt moves them with the skin. They are not a cloth simulation, and they have not been proven against every body-morph combination.
+Clothing is not in the exported model. The only outfit built so far is a black halter mini dress (`src/rendering/outfits/halter-dress.ts`), toggled in the Clothing panel between "Underwear only" and "Halter mini dress" (`ClothingSettings.outfit` in `src/character/specification/clothing.ts`). Like the underwear, it is a shell cut from the body surface (`buildFittedShell`, with a small set of region predicates in `src/rendering/garment-regions.ts`), so it carries the body's skin weights and morph deltas and follows the bust, waist, and hip sliders.
 
-These shells are generated in the editor from the CC0 body. No extra third-party clothing or hair file was added.
+The dress has a fitted bodice and a wraparound, mid-thigh skirt, a high choker collar, a small keyhole cutout above the bust, an open back, and side slits on the skirt. The criss-cross lacing down each side is a canvas-generated, alpha-tested texture strip, not modelled cords, so the gaps between the laces show skin. A few small unskinned ribbon meshes sit where the laces end near the hip. There is no modelled footwear; the base body stays barefoot. Equipping the dress hides the default underwear layer so it does not show through the keyhole or the slits. These are body-surface cuts, not tailored patterns, so the hems and the lace edges are a little jagged up close, same as the underwear. Shoes and the other catalogue garments have no mesh and are not listed.
+
+These shells are generated in the editor from the CC0 body. No extra third-party clothing or hair file was added. To add another outfit later: give it an id in `CLOTHING_OUTFITS`, a region predicate (or predicates) in `garment-regions.ts`, and a builder module beside `halter-dress.ts`.
 
 ## Licence
 

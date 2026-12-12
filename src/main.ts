@@ -19,10 +19,7 @@ import {
   previewSculpt,
   previewSkin,
   previewHair,
-  equipClothingTop,
-  equipClothingBottom,
   equipClothingOutfit,
-  previewClothing,
   redo,
   replaceSculptValues,
   resetCategory,
@@ -44,7 +41,6 @@ import {
 import type { CharacterSpecification } from './character/specification/document';
 import type { SkinSettings } from './character/specification/skin';
 import type { HairSettings } from './character/specification/hair';
-import type { ClothingSettings } from './character/specification/clothing';
 import { mountCharacterViewer, type ViewerHandle } from './rendering/character-viewer';
 import './style.css';
 
@@ -219,6 +215,7 @@ if (checked.ok) {
       : { available: false, reason: 'This model has no painted skin texture, so skin tone, undertone, freckles, and beauty marks are unavailable.' };
     adapter.applyAll(surface, state.specification);
     applyLook();
+    viewer?.syncFigure(state.specification.sculpt, true);
     modelStatus.textContent = character.usedFallback ? `${character.modelLabel} · fallback` : character.modelLabel;
     for (const button of viewButtonElements) button.disabled = false;
     resetView.disabled = false;
@@ -337,17 +334,7 @@ function paintPanel(): void {
   }
   if (panel.clothing) {
     renderClothingPanel(inspector, panel, state.specification.clothing, {
-      onBegin: beginGesture,
-      onTop: (top) => commitWorn(equipClothingTop(state, top)),
-      onBottom: (bottom) => commitWorn(equipClothingBottom(state, bottom)),
       onOutfit: (outfit) => commitWorn(equipClothingOutfit(state, outfit)),
-      onTopColor: (topColor) => updateClothing({ topColor }),
-      onBottomColor: (bottomColor) => updateClothing({ bottomColor }),
-      onOutfitColor: (outfitColor) => updateClothing({ outfitColor }),
-      onCommit: () => {
-        commitGesture();
-        paint();
-      },
       onResetSetting: (id) => {
         gestureBefore = null;
         state = resetClothingSetting(state, id);
@@ -369,18 +356,21 @@ function paintPanel(): void {
     onInput: (id, value) => {
       state = previewSculpt(state, id, value);
       if (surface) adapter.applyParameter(surface, id, state.specification.sculpt[id]);
+      viewer?.syncFigure(state.specification.sculpt, id === 'height');
     },
     onCommit: commitGesture,
     onResetParameter: (id) => {
       gestureBefore = null;
       state = resetParameter(state, id);
       if (surface) adapter.applyParameter(surface, id, state.specification.sculpt[id]);
+      viewer?.syncFigure(state.specification.sculpt, id === 'height');
       paint();
     },
     onResetCategory: () => {
       gestureBefore = null;
       state = resetCategory(state, state.category);
       if (surface) adapter.applyAll(surface, state.specification);
+      viewer?.syncFigure(state.specification.sculpt, state.category === 'body');
       paint();
     },
     onResetCharacter: resetWholeCharacter,
@@ -399,7 +389,8 @@ function commitGesture(): void {
 
 function applyLook(): void {
   viewer?.applySkin(state.specification.skin);
-  viewer?.applyWardrobe(state.specification.hair, state.specification.clothing);
+  viewer?.applyWardrobe(state.specification.hair);
+  viewer?.applyOutfit(state.specification.clothing);
 }
 
 function updateHair(patch: Partial<HairSettings>): void {
@@ -414,11 +405,6 @@ function commitHair(patch: Partial<HairSettings>): void {
   state = commitPreview(state, before);
   applyLook();
   paint();
-}
-
-function updateClothing(patch: Partial<ClothingSettings>): void {
-  state = previewClothing(state, patch);
-  applyLook();
 }
 
 function commitWorn(next: EditorState): void {
@@ -450,6 +436,7 @@ function resetWholeCharacter(): void {
   viewer?.restoreAuthoredMorphs();
   if (surface) adapter.applyAll(surface, state.specification);
   applyLook();
+  viewer?.syncFigure(state.specification.sculpt, true);
   paint();
 }
 
@@ -478,6 +465,7 @@ function applyHistory(next: EditorState): void {
   state = next;
   if (surface) adapter.applyAll(surface, state.specification);
   applyLook();
+  viewer?.syncFigure(state.specification.sculpt, false);
   paint();
 }
 

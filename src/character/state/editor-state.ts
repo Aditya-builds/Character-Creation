@@ -20,7 +20,7 @@ import {
 } from '../specification/document';
 import { clampSkinTone, type SkinSettingId, type SkinSettings } from '../specification/skin';
 import type { HairSettingId, HairSettings } from '../specification/hair';
-import { equipBottom, equipOutfit, equipTop, type ClothingSettingId, type ClothingSettings } from '../specification/clothing';
+import { equipOutfit, type ClothingSettingId, type ClothingSettings } from '../specification/clothing';
 
 const HISTORY_LIMIT = 40;
 
@@ -119,14 +119,6 @@ export function previewClothing(state: EditorState, patch: Partial<ClothingSetti
   const next = withClothing(state.specification, { ...state.specification.clothing, ...patch });
   if (specificationsMatch(state.specification, next)) return state;
   return { ...state, specification: next };
-}
-
-export function equipClothingTop(state: EditorState, top: ClothingSettings['top']): EditorState {
-  return { ...state, specification: withClothing(state.specification, equipTop(state.specification.clothing, top)) };
-}
-
-export function equipClothingBottom(state: EditorState, bottom: ClothingSettings['bottom']): EditorState {
-  return { ...state, specification: withClothing(state.specification, equipBottom(state.specification.clothing, bottom)) };
 }
 
 export function equipClothingOutfit(state: EditorState, outfit: ClothingSettings['outfit']): EditorState {

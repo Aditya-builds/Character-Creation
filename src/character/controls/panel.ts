@@ -1,3 +1,4 @@
+import { formatSculptReadout } from '../specification/height';
 import { sculptIdsInCategory, type SculptParameterId } from '../specification/parameters';
 import type { CategoryPanel } from './sections';
 import {
@@ -69,7 +70,7 @@ export function renderCategoryPanel(
   footer.append(createResetButton('Reset character', handlers.onResetCharacter));
   const note = document.createElement('p');
   note.className = 'control-copy';
-  note.textContent = 'Reset character returns every sculpt control to 0.50, clears any other morph a debug slider changed, restores the two authored body macros, and returns skin to the painted defaults.';
+  note.textContent = 'Reset character returns the body to the reference figure, clears any other morph a debug slider changed, and restores the two authored body macros.';
   footer.append(note);
   parent.append(footer);
 }
@@ -81,6 +82,6 @@ export function syncSculptInputs(parent: ParentNode, values: Record<SculptParame
     if (value === undefined || document.activeElement === input) return;
     input.value = String(value);
     const readout = input.parentElement?.querySelector('.control-value');
-    if (readout) readout.textContent = value.toFixed(2);
+    if (readout) readout.textContent = formatSculptReadout(id, value);
   });
 }
