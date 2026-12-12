@@ -69,6 +69,155 @@ function weights(surface, names) {
   return names.map((name) => surface.get(name));
 }
 
+const ORIGINAL_TARGETS = [
+  '$md-$ca-$fe-$yn',
+  '$md-universal-$fe-$yn-$av$mu-$av$wg',
+  'l-eye-height1-decr',
+  'l-eye-height1-incr',
+  'r-eye-height1-decr',
+  'r-eye-height1-incr',
+  'l-eye-trans-in',
+  'l-eye-trans-out',
+  'r-eye-trans-in',
+  'r-eye-trans-out',
+  'measure-shoulder-dist-decr',
+  'measure-shoulder-dist-incr',
+  'measure-waist-circ-decr',
+  'measure-waist-circ-incr',
+  'nose-nostrils-width-decr',
+  'nose-nostrils-width-incr',
+  'nose-scale-vert-decr',
+  'nose-scale-vert-incr',
+  'nose-point-width-decr',
+  'nose-point-width-incr',
+  'mouth-scale-vert-decr',
+  'mouth-scale-vert-incr',
+  'mouth-scale-horiz-decr',
+  'mouth-scale-horiz-incr',
+  'chin-width-decr',
+  'chin-width-incr',
+  'chin-height-decr',
+  'chin-height-incr',
+  'l-cheek-bones-decr',
+  'l-cheek-bones-incr',
+  'r-cheek-bones-decr',
+  'r-cheek-bones-incr',
+  'forehead-nubian-decr',
+  'forehead-nubian-incr',
+  'measure-upperarm-length-decr',
+  'measure-upperarm-length-incr',
+  'upperlegs-height-decr',
+  'upperlegs-height-incr',
+  'lowerlegs-height-decr',
+  'lowerlegs-height-incr',
+  'hip-scale-horiz-decr',
+  'hip-scale-horiz-incr',
+  'breast-volume-vert-down',
+  'breast-volume-vert-up',
+  'torso-scale-horiz-decr',
+  'torso-scale-horiz-incr',
+];
+
+const FACIAL_TARGETS = [
+  'jaw-width-incr',
+  'jaw-width-decr',
+  'chin-projection-incr',
+  'chin-projection-decr',
+  'lip-fullness-incr',
+  'lip-fullness-decr',
+  'nose-bridge-height-incr',
+  'nose-bridge-height-decr',
+];
+
+const BODY_TARGETS = [
+  'chest-width-incr',
+  'chest-width-decr',
+  'upper-arm-thickness-incr',
+  'upper-arm-thickness-decr',
+  'forearm-thickness-incr',
+  'forearm-thickness-decr',
+  'thigh-thickness-incr',
+  'thigh-thickness-decr',
+  'calf-thickness-incr',
+  'calf-thickness-decr',
+  'bust-projection-incr',
+  'bust-projection-decr',
+];
+
+function readModel(relativePath) {
+  const buf = readFileSync(path.join(root, relativePath));
+  const length = buf.readUInt32LE(12);
+  const json = JSON.parse(buf.subarray(20, 20 + length).toString('utf8'));
+  const bin = buf.subarray(20 + length + 8);
+  const mesh = json.meshes.find((entry) => entry.name === 'base');
+  return {
+    json,
+    bin,
+    mesh,
+    names: mesh.extras.targetNames,
+    weights: mesh.weights,
+    otherMorphCounts: json.meshes.filter((entry) => entry.name !== 'base').map((entry) => entry.extras?.targetNames?.length ?? 0),
+  };
+}
+
+function sparsePositions(model, targetName) {
+  const targetIndex = model.names.indexOf(targetName);
+  assert.ok(targetIndex >= 0, targetName);
+  const accessor = model.json.accessors[model.mesh.primitives[0].targets[targetIndex].POSITION];
+  assert.ok(accessor.sparse, `${targetName} has no position deltas`);
+  const sparse = accessor.sparse;
+  const indexView = model.json.bufferViews[sparse.indices.bufferView];
+  const valueView = model.json.bufferViews[sparse.values.bufferView];
+  const indexStart = indexView.byteOffset || 0;
+  const valueStart = valueView.byteOffset || 0;
+  const indexSize = sparse.indices.componentType === 5123 ? 2 : 4;
+  const deltas = new Map();
+  for (let entry = 0; entry < sparse.count; entry += 1) {
+    const indexOffset = indexStart + entry * indexSize;
+    const vertex = indexSize === 2 ? model.bin.readUInt16LE(indexOffset) : model.bin.readUInt32LE(indexOffset);
+    const valueOffset = valueStart + entry * 12;
+    const delta = [
+      model.bin.readFloatLE(valueOffset),
+      model.bin.readFloatLE(valueOffset + 4),
+      model.bin.readFloatLE(valueOffset + 8),
+    ];
+    assert.ok(delta.every((component) => Number.isFinite(component)), targetName);
+    deltas.set(vertex, delta);
+  }
+  return deltas;
+}
+
+function combinedDisplacement(model, influences) {
+  const layers = influences.map((influence) => ({
+    weight: influence.weight,
+    deltas: sparsePositions(model, influence.name),
+  }));
+  const vertices = new Set(layers.flatMap((layer) => [...layer.deltas.keys()]));
+  let maximum = 0;
+  for (const vertex of vertices) {
+    let x = 0;
+    let y = 0;
+    let z = 0;
+    for (const layer of layers) {
+      const delta = layer.deltas.get(vertex);
+      if (!delta) continue;
+      x += delta[0] * layer.weight;
+      y += delta[1] * layer.weight;
+      z += delta[2] * layer.weight;
+    }
+    assert.ok([x, y, z].every((component) => Number.isFinite(component)));
+    maximum = Math.max(maximum, Math.hypot(x, y, z));
+  }
+  return { vertices: vertices.size, maximum };
+}
+
+let exportedModel;
+
+function femaleModel() {
+  exportedModel ??= readModel('assets/models/mpfb-test-female.glb');
+  return exportedModel;
+}
+
 test('the default specification is valid neutral data without morph names', () => {
   const specification = documentModel.createDefaultSpecification();
   const result = documentModel.validateCharacterSpecification(specification);
@@ -169,6 +318,58 @@ test('the MPFB adapter maps sculpt ids onto exported morph targets', () => {
   assert.deepEqual(adapter.mapping('noseBridgeHeight'), {
     decrease: ['nose-bridge-height-decr'],
     increase: ['nose-bridge-height-incr'],
+  });
+  assert.deepEqual(adapter.mapping('chestWidth'), {
+    decrease: ['chest-width-decr'],
+    increase: ['chest-width-incr'],
+  });
+  assert.deepEqual(adapter.mapping('bustProjection'), {
+    decrease: ['bust-projection-decr'],
+    increase: ['bust-projection-incr'],
+  });
+  assert.deepEqual(adapter.mapping('upperArmThickness'), {
+    decrease: ['upper-arm-thickness-decr'],
+    increase: ['upper-arm-thickness-incr'],
+  });
+  assert.deepEqual(adapter.mapping('forearmThickness'), {
+    decrease: ['forearm-thickness-decr'],
+    increase: ['forearm-thickness-incr'],
+  });
+  assert.deepEqual(adapter.mapping('thighThickness'), {
+    decrease: ['thigh-thickness-decr'],
+    increase: ['thigh-thickness-incr'],
+  });
+  assert.deepEqual(adapter.mapping('calfThickness'), {
+    decrease: ['calf-thickness-decr'],
+    increase: ['calf-thickness-incr'],
+  });
+  assert.deepEqual(adapter.mapping('shoulderWidth'), {
+    decrease: ['measure-shoulder-dist-decr'],
+    increase: ['measure-shoulder-dist-incr'],
+  });
+  assert.deepEqual(adapter.mapping('waistWidth'), {
+    decrease: ['measure-waist-circ-decr'],
+    increase: ['measure-waist-circ-incr'],
+  });
+  assert.deepEqual(adapter.mapping('hipWidth'), {
+    decrease: ['hip-scale-horiz-decr'],
+    increase: ['hip-scale-horiz-incr'],
+  });
+  assert.deepEqual(adapter.mapping('bust'), {
+    decrease: ['breast-volume-vert-down'],
+    increase: ['breast-volume-vert-up'],
+  });
+  assert.deepEqual(adapter.mapping('upperArmLength'), {
+    decrease: ['measure-upperarm-length-decr'],
+    increase: ['measure-upperarm-length-incr'],
+  });
+  assert.deepEqual(adapter.mapping('upperLegLength'), {
+    decrease: ['upperlegs-height-decr'],
+    increase: ['upperlegs-height-incr'],
+  });
+  assert.deepEqual(adapter.mapping('lowerLegLength'), {
+    decrease: ['lowerlegs-height-decr'],
+    increase: ['lowerlegs-height-incr'],
   });
   assert.deepEqual(morphNames('assets/models/base-human.glb'), []);
   assert.equal(adapters.adapterForModel('base-human').mapping('noseWidth'), null);
@@ -300,11 +501,24 @@ test('unsupported catalogue controls stay disconnected', () => {
   const sliders = face.sections.flatMap((section) => section.controls).filter((control) => control.kind === 'slider');
   assert.equal(sliders.find((control) => control.id === 'jawWidth').available, true);
   assert.equal(sliders.find((control) => control.id === 'lipFullness').available, true);
+  for (const id of parameters.sculptIdsInCategory('face')) {
+    assert.equal(sliders.find((control) => control.id === id).available, true, id);
+  }
   assert.equal(sliders.some((control) => control.id === 'faceWidth'), false);
   const unavailable = face.sections.flatMap((section) => section.controls).filter((control) => control.kind !== 'slider');
   assert.ok(unavailable.some((control) => control.label === 'Face width'));
   assert.ok(unavailable.some((control) => control.label === 'Eye size'));
   assert.ok(unavailable.every((control) => control.connected === false));
+
+  const body = sections.controlsForCategory('body', availability);
+  const bodySliders = body.sections.flatMap((section) => section.controls).filter((control) => control.kind === 'slider');
+  for (const id of ['shoulderWidth', 'chestWidth', 'waistWidth', 'hipWidth', 'bust', 'bustProjection', 'upperArmLength', 'upperArmThickness', 'forearmThickness', 'upperLegLength', 'thighThickness', 'lowerLegLength', 'calfThickness']) {
+    assert.equal(bodySliders.find((control) => control.id === id).available, true, id);
+  }
+  const bodyNotes = body.sections.flatMap((section) => section.controls).filter((control) => control.kind !== 'slider');
+  assert.ok(bodyNotes.some((control) => control.label === 'Height'));
+  assert.ok(bodyNotes.some((control) => control.label === 'Torso length'));
+  assert.ok(bodyNotes.every((control) => control.connected === false));
 
   const clothing = sections.controlsForCategory('clothing', availability);
   const assets = clothing.sections.flatMap((section) => section.controls).flatMap((control) => control.assets ?? []);
@@ -312,4 +526,87 @@ test('unsupported catalogue controls stay disconnected', () => {
   assert.ok(clothing.sections.every((section) => section.controls.every((control) => control.connected !== true)));
   const joined = JSON.stringify(clothing);
   assert.equal(joined.includes('3D asset connected'), false);
+});
+
+test('the exported GLB keeps the original morphs and stores added shape keys at neutral', () => {
+  const model = femaleModel();
+  assert.deepEqual(model.names.slice(0, ORIGINAL_TARGETS.length), ORIGINAL_TARGETS);
+  for (const name of [...FACIAL_TARGETS, ...BODY_TARGETS]) {
+    const index = model.names.indexOf(name);
+    assert.ok(index >= ORIGINAL_TARGETS.length, name);
+    assert.equal(model.weights[index], 0, name);
+    assert.ok(sparsePositions(model, name).size > 20, name);
+  }
+  for (const name of ['$md-$ca-$fe-$yn', '$md-universal-$fe-$yn-$av$mu-$av$wg']) {
+    const weight = model.weights[model.names.indexOf(name)];
+    assert.ok(weight > 0.98 && weight < 0.995, `${name} ${weight}`);
+  }
+  assert.ok(model.otherMorphCounts.every((count) => count === 0));
+});
+
+test('combined sculpt controls keep one side of each pair and bounded mesh deltas', () => {
+  const adapter = adapters.mpfbTestFemaleAdapter;
+  const model = femaleModel();
+  const combinations = [
+    [['jawWidth', 1], ['chinWidth', 0.2]],
+    [['chinProjection', 0.8], ['chinWidth', 1]],
+    [['lipFullness', 1], ['mouthWidth', 0.15]],
+    [['noseBridgeHeight', 1], ['noseLength', 0]],
+    [['noseBridgeHeight', 0.85], ['noseTipWidth', 1]],
+    [['chestWidth', 1], ['bust', 0.2]],
+    [['bustProjection', 1], ['bust', 1]],
+    [['upperArmThickness', 1], ['upperArmLength', 0]],
+    [['forearmThickness', 0.8], ['upperArmThickness', 1]],
+    [['thighThickness', 1], ['hipWidth', 0.25]],
+    [['calfThickness', 1], ['lowerLegLength', 0.8]],
+  ];
+
+  for (const combination of combinations) {
+    const surface = surfaceFrom(model.names);
+    surface.set('$md-$ca-$fe-$yn', 0.9902);
+    surface.set('$md-universal-$fe-$yn-$av$mu-$av$wg', 0.9902);
+    const influences = [];
+    for (const [id, value] of combination) {
+      const applied = adapter.applyParameter(surface, id, value);
+      assert.equal(applied.applied, true, id);
+      const mapping = adapter.mapping(id);
+      const expected = pairs.pairWeights(value);
+      for (const name of mapping.decrease) assert.equal(surface.get(name), expected.decrease, name);
+      for (const name of mapping.increase) assert.equal(surface.get(name), expected.increase, name);
+      const decreaseActive = mapping.decrease.some((name) => surface.get(name) > 0);
+      const increaseActive = mapping.increase.some((name) => surface.get(name) > 0);
+      assert.equal(decreaseActive && increaseActive, false, id);
+      for (const name of mapping.decrease) {
+        if (expected.decrease > 0) influences.push({ name, weight: expected.decrease });
+      }
+      for (const name of mapping.increase) {
+        if (expected.increase > 0) influences.push({ name, weight: expected.increase });
+      }
+    }
+    assert.equal(surface.get('$md-$ca-$fe-$yn'), 0.9902);
+    assert.equal(surface.get('$md-universal-$fe-$yn-$av$mu-$av$wg'), 0.9902);
+    const displacement = combinedDisplacement(model, influences);
+    assert.ok(displacement.vertices > 0);
+    assert.ok(displacement.maximum < 0.12, `${combination.map(([id]) => id).join('+')} moved ${displacement.maximum}`);
+
+    adapter.applyAll(surface, documentModel.createDefaultSpecification());
+    for (const name of adapter.targetNames()) assert.equal(surface.get(name), 0, name);
+    assert.equal(surface.get('$md-$ca-$fe-$yn'), 0.9902);
+    assert.equal(surface.get('$md-universal-$fe-$yn-$av$mu-$av$wg'), 0.9902);
+  }
+});
+
+test('undo and redo restore a new body control without touching the other sculpt values', () => {
+  let state = editorState.createEditorState();
+  const before = state.specification;
+  state = editorState.previewSculpt(state, 'chestWidth', 0.1);
+  state = editorState.commitPreview(state, before);
+  assert.equal(state.specification.sculpt.chestWidth, 0.1);
+  assert.equal(state.specification.sculpt.lipFullness, 0.5);
+  state = editorState.undo(state);
+  assert.equal(state.specification.sculpt.chestWidth, 0.5);
+  state = editorState.redo(state);
+  assert.equal(state.specification.sculpt.chestWidth, 0.1);
+  state = editorState.resetCharacter(state);
+  for (const id of parameters.SCULPT_PARAMETER_IDS) assert.equal(state.specification.sculpt[id], 0.5);
 });

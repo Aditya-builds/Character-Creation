@@ -35,12 +35,18 @@ export const SCULPT_PARAMETER_IDS = [
   'cheekbones',
   'forehead',
   'shoulderWidth',
+  'chestWidth',
   'waistWidth',
   'hipWidth',
   'bust',
+  'bustProjection',
   'upperArmLength',
+  'upperArmThickness',
+  'forearmThickness',
   'upperLegLength',
+  'thighThickness',
   'lowerLegLength',
+  'calfThickness',
 ] as const;
 
 export type SculptParameterId = (typeof SCULPT_PARAMETER_IDS)[number];
@@ -84,12 +90,18 @@ export const SCULPT_PARAMETERS: Record<SculptParameterId, SculptParameter> = {
     FACE,
   ),
   shoulderWidth: sculpt('shoulderWidth', 'Shoulder width', 'Distance between the shoulders.', BODY),
+  chestWidth: sculpt('chestWidth', 'Chest width', 'Width of the ribcage. This does not move the arms or the bust.', BODY),
   waistWidth: sculpt('waistWidth', 'Waist width', 'Circumference of the waist.', BODY),
-  hipWidth: sculpt('hipWidth', 'Hip width', 'Width of the hips.', BODY),
-  bust: sculpt('bust', 'Bust', 'Breast volume. 0.5 is the exported body.', BODY),
-  upperArmLength: sculpt('upperArmLength', 'Upper-arm length', 'Length of the upper arm. The forearm has no separate target.', BODY),
-  upperLegLength: sculpt('upperLegLength', 'Upper-leg length', 'Length of the thigh.', BODY),
-  lowerLegLength: sculpt('lowerLegLength', 'Lower-leg length', 'Length of the lower leg.', BODY),
+  hipWidth: sculpt('hipWidth', 'Hip width', 'Width of the hips. Thigh thickness is a separate control.', BODY),
+  bust: sculpt('bust', 'Bust', 'Breast volume. Projection is a separate control. 0.5 is the exported body.', BODY),
+  bustProjection: sculpt('bustProjection', 'Bust projection', 'How far the bust projects forward. Volume is a separate control.', BODY),
+  upperArmLength: sculpt('upperArmLength', 'Upper-arm length', 'Length of the upper arm. Forearm length has no separate target.', BODY),
+  upperArmThickness: sculpt('upperArmThickness', 'Upper-arm thickness', 'Thickness of the upper arm. Length is a separate control.', BODY),
+  forearmThickness: sculpt('forearmThickness', 'Forearm thickness', 'Thickness of the forearm, stopping before the hand.', BODY),
+  upperLegLength: sculpt('upperLegLength', 'Upper-leg length', 'Length of the thigh. Thigh thickness is a separate control.', BODY),
+  thighThickness: sculpt('thighThickness', 'Thigh thickness', 'Thickness of the thigh. Hip width and leg length are separate controls.', BODY),
+  lowerLegLength: sculpt('lowerLegLength', 'Lower-leg length', 'Length of the lower leg. Calf thickness is a separate control.', BODY),
+  calfThickness: sculpt('calfThickness', 'Calf thickness', 'Thickness of the calf, between the knee and the ankle.', BODY),
 };
 
 export function isSculptParameterId(value: string): value is SculptParameterId {

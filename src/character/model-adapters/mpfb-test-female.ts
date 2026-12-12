@@ -72,6 +72,10 @@ const MPFB_MAPPINGS: Record<SculptParameterId, MorphPair> = {
     decrease: ['measure-shoulder-dist-decr'],
     increase: ['measure-shoulder-dist-incr'],
   },
+  chestWidth: {
+    decrease: ['chest-width-decr'],
+    increase: ['chest-width-incr'],
+  },
   waistWidth: {
     decrease: ['measure-waist-circ-decr'],
     increase: ['measure-waist-circ-incr'],
@@ -84,17 +88,37 @@ const MPFB_MAPPINGS: Record<SculptParameterId, MorphPair> = {
     decrease: ['breast-volume-vert-down'],
     increase: ['breast-volume-vert-up'],
   },
+  bustProjection: {
+    decrease: ['bust-projection-decr'],
+    increase: ['bust-projection-incr'],
+  },
   upperArmLength: {
     decrease: ['measure-upperarm-length-decr'],
     increase: ['measure-upperarm-length-incr'],
+  },
+  upperArmThickness: {
+    decrease: ['upper-arm-thickness-decr'],
+    increase: ['upper-arm-thickness-incr'],
+  },
+  forearmThickness: {
+    decrease: ['forearm-thickness-decr'],
+    increase: ['forearm-thickness-incr'],
   },
   upperLegLength: {
     decrease: ['upperlegs-height-decr'],
     increase: ['upperlegs-height-incr'],
   },
+  thighThickness: {
+    decrease: ['thigh-thickness-decr'],
+    increase: ['thigh-thickness-incr'],
+  },
   lowerLegLength: {
     decrease: ['lowerlegs-height-decr'],
     increase: ['lowerlegs-height-incr'],
+  },
+  calfThickness: {
+    decrease: ['calf-thickness-decr'],
+    increase: ['calf-thickness-incr'],
   },
 };
 

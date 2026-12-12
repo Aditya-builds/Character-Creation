@@ -138,9 +138,13 @@ const FACE_UNAVAILABLE: ControlModel[] = [
 ];
 
 const BODY_UNAVAILABLE: ControlModel[] = [
-  note('body.height', 'Height', 'Height is baked into the model macro keys, not a single slider.'),
-  note('body.arm', 'Overall arm length', 'Only upper-arm length is exported. There is no full-arm target.'),
+  note('body.height', 'Height', 'A height morph on the body would lift the head mesh off the eyes, hair, teeth, and tongue. The bones would stay put.'),
+  note('body.torso', 'Torso length', 'Lengthening the torso would lift the head mesh off the eyes, hair, teeth, and tongue.'),
+  note('body.arm', 'Overall arm length', 'Upper-arm length is a slider. There is no forearm-length target, and the hand would separate from the bones.'),
   note('body.leg', 'Overall leg length', 'Upper-leg and lower-leg length are separate controls.'),
+  note('body.shoulderShape', 'Shoulder shape', 'Shoulder width is a slider. There is no shoulder-shape target on this mesh.'),
+  note('body.ankle', 'Ankle size', 'The ankle has too little separate geometry for a reliable thickness control.'),
+  note('body.shape', 'Body-type presets', 'Slimmer or fuller proportions come from the width and thickness sliders. There is no body-type target.'),
 ];
 
 export function controlsForCategory(category: EditorCategory, availability: SculptAvailability): CategoryPanel {
