@@ -15,6 +15,7 @@ let pairs;
 let adapters;
 let support;
 let sections;
+let authored;
 
 before(async () => {
   server = await createServer({
@@ -29,6 +30,7 @@ before(async () => {
   adapters = await server.ssrLoadModule('/src/character/model-adapters/mpfb-test-female.ts');
   support = await server.ssrLoadModule('/src/character/model-adapters/adapter.ts');
   sections = await server.ssrLoadModule('/src/character/controls/sections.ts');
+  authored = await server.ssrLoadModule('/src/character/model-adapters/authored.ts');
 });
 
 after(async () => {
@@ -217,6 +219,30 @@ test('reset operations restore neutral sculpt values without renaming the charac
   assert.equal(redone.specification.sculpt.noseLength, 0.5);
   assert.equal(editorState.canUndo(redone), true);
   assert.equal(editorState.canRedo(redone), false);
+});
+
+test('character reset clears hidden morphs and restores authored macros', () => {
+  assert.equal(authored.isAuthoredMacro('$md-$ca-$fe-$yn'), true);
+  assert.equal(authored.isAuthoredMacro('$md-universal-$fe-$yn-$av$mu-$av$wg'), true);
+  assert.equal(authored.isAuthoredMacro('torso-scale-horiz-incr'), false);
+  assert.equal(authored.influenceAfterCharacterReset('$md-$ca-$fe-$yn', 0.9902), 0.9902);
+  assert.equal(authored.influenceAfterCharacterReset('torso-scale-horiz-incr', 0.8), 0);
+  assert.equal(authored.influenceAfterCharacterReset('nose-nostrils-width-incr', 1), 0);
+  assert.equal(authored.influenceAfterCharacterReset('$md-$ca-$fe-$yn', Number.NaN), 0);
+
+  const adapter = adapters.mpfbTestFemaleAdapter;
+  const surface = surfaceFrom([...adapter.targetNames(), '$md-$ca-$fe-$yn', 'torso-scale-horiz-incr']);
+  surface.set('$md-$ca-$fe-$yn', 0);
+  surface.set('torso-scale-horiz-incr', 0.8);
+  surface.set('nose-nostrils-width-incr', 1);
+  surface.set('$md-$ca-$fe-$yn', authored.influenceAfterCharacterReset('$md-$ca-$fe-$yn', 0.9902));
+  surface.set('torso-scale-horiz-incr', authored.influenceAfterCharacterReset('torso-scale-horiz-incr', 0.8));
+  surface.set('nose-nostrils-width-incr', authored.influenceAfterCharacterReset('nose-nostrils-width-incr', 1));
+  adapter.applyAll(surface, documentModel.createDefaultSpecification());
+  assert.equal(surface.get('$md-$ca-$fe-$yn'), 0.9902);
+  assert.equal(surface.get('torso-scale-horiz-incr'), 0);
+  assert.equal(surface.get('nose-nostrils-width-incr'), 0);
+  assert.equal(surface.get('nose-nostrils-width-decr'), 0);
 });
 
 test('undo restores the specification from before a committed sculpt change', () => {

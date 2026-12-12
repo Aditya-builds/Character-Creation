@@ -17,7 +17,7 @@ export function renderDebugPanel(
   zero.addEventListener('click', zeroAll);
   const warning = document.createElement('p');
   warning.className = 'control-reason';
-  warning.textContent = 'This also clears the authored macro keys, so the body returns to the basis mesh. Reset character does not do that.';
+  warning.textContent = 'This clears every morph, including the authored macro keys, so the body returns to the basis mesh. Reset character restores those macros and clears every other morph.';
   parent.append(title, copy, zero, warning);
 
   if (morphNames.length === 0) {

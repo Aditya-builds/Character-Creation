@@ -286,7 +286,8 @@ function paintPanel(): void {
     onResetCharacter: () => {
       gestureBefore = null;
       state = resetCharacter(state);
-      if (surface) adapter.applyNeutral(surface, state.specification);
+      viewer?.restoreAuthoredMorphs();
+      if (surface) adapter.applyAll(surface, state.specification);
       paint();
     },
   });
@@ -326,6 +327,7 @@ function openDebug(): void {
   }, () => {
     viewer?.resetMorphs();
     pullSculptFromMesh();
+    openDebug();
   });
   if (!debugDialog.open) debugDialog.show();
 }

@@ -69,7 +69,7 @@ export function renderCategoryPanel(
   footer.append(createResetButton('Reset character', handlers.onResetCharacter));
   const note = document.createElement('p');
   note.className = 'control-copy';
-  note.textContent = 'Reset returns every sculpt control to 0.50. The authored body macros stay as exported.';
+  note.textContent = 'Reset character returns every sculpt control to 0.50, clears any other morph a debug slider changed, and restores the two authored body macros to their exported weights.';
   footer.append(note);
   parent.append(footer);
 }

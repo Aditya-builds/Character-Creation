@@ -2,7 +2,16 @@ import { Box3, Mesh, MeshStandardMaterial, CircleGeometry, type Object3D } from 
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createCamera, frameBounds, type CameraFrame, type CameraSide } from './camera';
 import { addLighting } from './lighting';
-import { hasMorphTarget, loadCharacter, readMorphInfluence, resetMorphInfluences, setMorphInfluence, type LoadedCharacter } from './model-loader';
+import {
+  captureMorphInfluences,
+  hasMorphTarget,
+  loadCharacter,
+  readMorphInfluence,
+  resetMorphInfluences,
+  restoreAuthoredMorphInfluences,
+  setMorphInfluence,
+  type LoadedCharacter,
+} from './model-loader';
 import { createRenderer, disposeRenderer, resizeRenderer } from './renderer';
 import { createScene } from './scene';
 
@@ -15,6 +24,7 @@ export type ViewerHandle = {
   resetCamera: () => void;
   setMorph: (name: string, value: number) => void;
   resetMorphs: () => void;
+  restoreAuthoredMorphs: () => void;
   readMorph: (name: string) => number;
   hasMorph: (name: string) => boolean;
   dispose: () => void;
@@ -50,6 +60,7 @@ export function mountCharacterViewer(
   let frame = 0;
   let stopped = false;
   let characterRoot: Object3D | null = null;
+  let authoredMorphs = new Map<string, number>();
   let bounds: Box3 | null = null;
   let headBounds: Box3 | null = null;
   let preset: CameraPreset = 'front';
@@ -101,6 +112,7 @@ export function mountCharacterViewer(
     .then((character) => {
       if (stopped) return;
       characterRoot = character.root;
+      authoredMorphs = captureMorphInfluences(character.root);
       scene.add(character.root);
       bounds = character.bounds;
       headBounds = character.headBounds;
@@ -139,6 +151,9 @@ export function mountCharacterViewer(
     },
     resetMorphs() {
       if (characterRoot) resetMorphInfluences(characterRoot);
+    },
+    restoreAuthoredMorphs() {
+      if (characterRoot) restoreAuthoredMorphInfluences(characterRoot, authoredMorphs);
     },
     readMorph(name) {
       return characterRoot ? readMorphInfluence(characterRoot, name) : 0;

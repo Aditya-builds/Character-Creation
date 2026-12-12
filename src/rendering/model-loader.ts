@@ -10,6 +10,7 @@ import {
   type Texture,
 } from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import { influenceAfterCharacterReset } from '../character/model-adapters/authored';
 import {
   ACTIVE_CHARACTER_MODEL,
   CHARACTER_MODELS,
@@ -307,6 +308,31 @@ export function resetMorphInfluences(root: Object3D): void {
   for (const mesh of meshesOf(root)) {
     if (!mesh.morphTargetInfluences) continue;
     mesh.morphTargetInfluences.fill(0);
+  }
+}
+
+export function captureMorphInfluences(root: Object3D): Map<string, number> {
+  const weights = new Map<string, number>();
+  for (const mesh of meshesOf(root)) {
+    const dictionary = mesh.morphTargetDictionary;
+    const influences = mesh.morphTargetInfluences;
+    if (!dictionary || !influences) continue;
+    for (const [name, index] of Object.entries(dictionary)) {
+      if (!weights.has(name)) weights.set(name, influences[index] ?? 0);
+    }
+  }
+  return weights;
+}
+
+/** Clear sculpt and debug morphs. Restore the exported macro weights. */
+export function restoreAuthoredMorphInfluences(root: Object3D, authored: ReadonlyMap<string, number>): void {
+  for (const mesh of meshesOf(root)) {
+    const dictionary = mesh.morphTargetDictionary;
+    const influences = mesh.morphTargetInfluences;
+    if (!dictionary || !influences) continue;
+    for (const [name, index] of Object.entries(dictionary)) {
+      influences[index] = influenceAfterCharacterReset(name, authored.get(name) ?? 0);
+    }
   }
 }
 
