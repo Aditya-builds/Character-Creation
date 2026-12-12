@@ -1,6 +1,6 @@
-import { Mesh, MeshStandardMaterial, CircleGeometry, type Object3D } from 'three';
+import { Box3, Mesh, MeshStandardMaterial, CircleGeometry, type Object3D } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { bodyFrame, createCamera, faceFrame, type CameraFrame } from './camera';
+import { createCamera, frameBounds, type CameraFrame } from './camera';
 import { addLighting } from './lighting';
 import { loadCharacter, type LoadedCharacter } from './model-loader';
 import { createRenderer, disposeRenderer, resizeRenderer } from './renderer';
@@ -39,8 +39,9 @@ export function mountCharacterViewer(
   let frame = 0;
   let stopped = false;
   let characterRoot: Object3D | null = null;
-  let bodyView: CameraFrame | null = null;
-  let faceView: CameraFrame | null = null;
+  let bounds: Box3 | null = null;
+  let headBounds: Box3 | null = null;
+  let preset: 'body' | 'face' | 'free' = 'body';
 
   const applyFrame = (next: CameraFrame) => {
     // Finish any in-progress damping first. Otherwise the next update
@@ -53,10 +54,22 @@ export function mountCharacterViewer(
     controls.enableDamping = true;
   };
 
-  const resize = () => {
-    const bounds = viewport.getBoundingClientRect();
-    resizeRenderer(renderer, camera, bounds.width, bounds.height);
+  const showPreset = (next: 'body' | 'face') => {
+    const box = next === 'body' ? bounds : headBounds;
+    if (!box) return;
+    preset = next;
+    applyFrame(frameBounds(box, camera.fov, camera.aspect));
   };
+
+  const resize = () => {
+    const view = viewport.getBoundingClientRect();
+    resizeRenderer(renderer, camera, view.width, view.height);
+    if (preset !== 'free') showPreset(preset);
+  };
+
+  controls.addEventListener('start', () => {
+    preset = 'free';
+  });
 
   const observer = new ResizeObserver(resize);
   observer.observe(viewport);
@@ -75,12 +88,12 @@ export function mountCharacterViewer(
       if (stopped) return;
       characterRoot = character.root;
       scene.add(character.root);
-      const height = character.bounds.max.y - character.bounds.min.y;
+      bounds = character.bounds;
+      headBounds = character.headBounds;
+      const height = bounds.max.y - bounds.min.y;
       controls.minDistance = Math.max(0.35, height * 0.22);
       controls.maxDistance = Math.max(4, height * 4.2);
-      bodyView = bodyFrame(character.bounds);
-      faceView = faceFrame(character.bounds);
-      applyFrame(bodyView);
+      showPreset('body');
       onLoaded(character);
     })
     .catch((error: unknown) => {
@@ -90,10 +103,10 @@ export function mountCharacterViewer(
 
   return {
     showBody() {
-      if (bodyView) applyFrame(bodyView);
+      showPreset('body');
     },
     showFace() {
-      if (faceView) applyFrame(faceView);
+      showPreset('face');
     },
     dispose() {
       stopped = true;
