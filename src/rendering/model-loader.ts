@@ -9,7 +9,7 @@ import {
   type Object3D,
   type Texture,
 } from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import {
   ACTIVE_CHARACTER_MODEL,
   CHARACTER_MODELS,
@@ -160,26 +160,38 @@ function materialsOf(mesh: Mesh): Material[] {
 }
 
 /**
+ * glTF mesh names, not the Blender node names Three.js copies onto the object.
+ * The test skin is `base` and its tongue is `tongue01`. The fallback file uses
+ * `Body` and `Tongue`. Those images have no alpha. The other meshes are cards.
+ */
+const OPAQUE_EXPORTED_MESHES = new Set(['base', 'tongue01', 'Body', 'Tongue']);
+
+function exportedMeshName(gltf: GLTF, mesh: Mesh): string {
+  const index = gltf.parser.associations.get(mesh)?.meshes;
+  const meshes = gltf.parser.json.meshes as { name?: string }[] | undefined;
+  return (index === undefined ? undefined : meshes?.[index]?.name) || mesh.name;
+}
+
+/**
  * The GameEngine exporter wires every diffuse texture into alpha and marks
  * the material as blended. The body and tongue images have no alpha channel,
  * so that blend mode only makes the skin sort incorrectly. Cards that do use
  * alpha (eyes, brows, lashes, hair, teeth) are drawn as cutouts so they
  * write depth and cover the painted sockets.
  */
-function settleMaterials(root: Object3D): void {
-  for (const mesh of meshesOf(root)) {
-    const opaqueBody = mesh.name === 'TestFemale' || mesh.name === 'Body' || mesh.name === 'TestFemale.tongue01' || mesh.name === 'Tongue';
-    const fineCards = mesh.name.includes('eyebrow') || mesh.name.includes('eyelash');
+function settleMaterials(gltf: GLTF): void {
+  for (const mesh of meshesOf(gltf.scene)) {
+    const name = exportedMeshName(gltf, mesh);
+    const opaque = OPAQUE_EXPORTED_MESHES.has(name);
+    const fineCard = name.includes('eyebrow') || name.includes('eyelash');
     for (const material of materialsOf(mesh)) {
       if (!(material instanceof MeshStandardMaterial)) continue;
       material.transparent = false;
       material.depthWrite = true;
-      material.alphaTest = opaqueBody ? 0 : fineCards ? 0.03 : 0.2;
-      if (!opaqueBody) {
-        material.polygonOffset = true;
-        material.polygonOffsetFactor = -2;
-        material.polygonOffsetUnits = -2;
-      }
+      material.alphaTest = opaque ? 0 : fineCard ? 0.03 : 0.2;
+      material.polygonOffset = !opaque;
+      material.polygonOffsetFactor = opaque ? 0 : -2;
+      material.polygonOffsetUnits = opaque ? 0 : -2;
       material.needsUpdate = true;
     }
   }
@@ -223,7 +235,7 @@ async function loadModel(id: CharacterModelId): Promise<LoadedCharacter> {
   const model = CHARACTER_MODELS[id];
   const gltf = await new GLTFLoader().loadAsync(model.url);
   const root = gltf.scene;
-  settleMaterials(root);
+  settleMaterials(gltf);
 
   let triangles = 0;
   let hasSkeleton = false;
