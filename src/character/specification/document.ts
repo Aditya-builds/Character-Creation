@@ -59,11 +59,18 @@ export function neutralSculpt(): Record<SculptParameterId, number> {
   return sculpt;
 }
 
+/** The reference body. Face controls stay on the exported neutral. */
+export function referenceSculpt(): Record<SculptParameterId, number> {
+  const sculpt = {} as Record<SculptParameterId, number>;
+  for (const id of SCULPT_PARAMETER_IDS) sculpt[id] = SCULPT_PARAMETERS[id].start;
+  return sculpt;
+}
+
 export function createDefaultSpecification(name = 'New character'): CharacterSpecification {
   return {
     version: CHARACTER_SPECIFICATION_VERSION,
     name,
-    sculpt: neutralSculpt(),
+    sculpt: referenceSculpt(),
     skin: defaultSkin(),
     hair: defaultHair(),
     clothing: defaultClothing(),
@@ -93,7 +100,7 @@ export function withSculpt(specification: CharacterSpecification, id: SculptPara
 }
 
 export function withNeutralParameter(specification: CharacterSpecification, id: SculptParameterId): CharacterSpecification {
-  return withSculpt(specification, id, SCULPT_PARAMETERS[id].neutral);
+  return withSculpt(specification, id, SCULPT_PARAMETERS[id].start);
 }
 
 export function withSkin(specification: CharacterSpecification, skin: SkinSettings): CharacterSpecification {

@@ -5,9 +5,9 @@ export type StudioLights = {
 };
 
 export function addLighting(scene: Scene): StudioLights {
-  const sky = new HemisphereLight('#fff4ea', '#8d7568', 0.85);
-  const key = new DirectionalLight('#fffaf4', 2.4);
-  key.position.set(2.2, 4.2, 3.1);
+  const sky = new HemisphereLight('#f7f4ef', '#c4b2a4', 0.55);
+  const key = new DirectionalLight('#fff6ee', 1.35);
+  key.position.set(1.6, 3.6, 2.6);
   key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024);
   key.shadow.camera.near = 0.5;
@@ -20,16 +20,19 @@ export function addLighting(scene: Scene): StudioLights {
   key.shadow.normalBias = 0.02;
   key.shadow.radius = 2;
 
-  const fill = new DirectionalLight('#d7e4ff', 0.55);
-  fill.position.set(-2.4, 2.2, -1.6);
+  const fill = new DirectionalLight('#d5e2ff', 0.38);
+  fill.position.set(-2.6, 1.8, 1.4);
+  const rim = new DirectionalLight('#fff1e4', 0.7);
+  rim.position.set(-1.4, 2.6, -2.8);
 
-  scene.add(sky, key, key.target, fill);
+  scene.add(sky, key, key.target, fill, rim);
   return {
     dispose() {
       sky.dispose();
       key.dispose();
       fill.dispose();
-      scene.remove(sky, key, key.target, fill);
+      rim.dispose();
+      scene.remove(sky, key, key.target, fill, rim);
     },
   };
 }

@@ -68,9 +68,15 @@ function installSkinShader(material: MeshStandardMaterial, settings: SkinSetting
     if (!shader.fragmentShader.includes('#include <map_fragment>')) return;
     shader.fragmentShader = shader.fragmentShader.replace('void main() {', `${DECLARATIONS}\nvoid main() {`);
     shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>\n${FRAGMENT}`);
+    shader.fragmentShader = shader.fragmentShader.replace(
+      'vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;',
+      `float skinFacing = clamp(dot(normalize(normal), geometryViewDir), 0.0, 1.0);
+float skinRim = pow(1.0 - skinFacing, 2.5);
+vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance + uSkinTone * skinRim * 0.08;`,
+    );
   };
   const previousKey = material.customProgramCacheKey.bind(material);
-  material.customProgramCacheKey = () => `${previousKey()} skin-adjust-3`;
+  material.customProgramCacheKey = () => `${previousKey()} skin-adjust-4`;
   material.needsUpdate = true;
   material.userData.skinShader = true;
 }

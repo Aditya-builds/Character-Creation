@@ -35,6 +35,7 @@ export function describeSupport(
   surface: MorphSurface | null,
   id: SculptParameterId,
 ): { available: boolean; reason: string | null } {
+  if (SCULPT_PARAMETERS[id].direct) return { available: true, reason: null };
   const pair = adapter.mapping(id);
   if (!pair) return { available: false, reason: 'This model has no morph mapping for this control.' };
   if (!surface) return { available: false, reason: 'The character is still loading.' };

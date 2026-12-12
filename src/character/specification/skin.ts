@@ -41,9 +41,12 @@ export const SKIN_TONE_PRESETS = [
 
 const TONE_PATTERN = /^#[0-9a-f]{6}$/;
 
+/** Pale skin from the reference sheet. The shader still treats PAINTED_SKIN_TONE as the texture's neutral. */
+export const REFERENCE_SKIN_TONE = '#e4c4b0';
+
 export function defaultSkin(): SkinSettings {
   return {
-    tone: PAINTED_SKIN_TONE,
+    tone: REFERENCE_SKIN_TONE,
     undertone: 'neutral',
     freckleIntensity: 0,
     freckleSize: 0.45,

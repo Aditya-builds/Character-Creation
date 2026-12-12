@@ -1,3 +1,4 @@
+import { formatSculptReadout } from '../specification/height';
 import { ASSET_CATALOGUE, type AssetCategory } from '../../game/appearance/catalogue';
 import { DEFAULT_PLAYER_APPEARANCE } from '../../game/appearance/defaults';
 import {
@@ -18,6 +19,7 @@ export type SliderControlModel = {
   description: string;
   available: boolean;
   reason: string | null;
+  readout: (value: number) => string;
 };
 
 export type ChoiceControlModel = {
@@ -122,6 +124,7 @@ function sculptSection(category: 'face' | 'body', availability: SculptAvailabili
         description: parameter.description,
         available,
         reason: available ? null : availability.reason(id),
+        readout: (value) => formatSculptReadout(id, value),
       };
     }),
   };
@@ -146,7 +149,6 @@ const FACE_UNAVAILABLE: ControlModel[] = [
 ];
 
 const BODY_UNAVAILABLE: ControlModel[] = [
-  note('body.height', 'Height', 'A height morph on the body would lift the head mesh off the eyes, hair, teeth, and tongue. The bones would stay put.'),
   note('body.torso', 'Torso length', 'Lengthening the torso would lift the head mesh off the eyes, hair, teeth, and tongue.'),
   note('body.arm', 'Overall arm length', 'Upper-arm length is a slider. There is no forearm-length target, and the hand would separate from the bones.'),
   note('body.leg', 'Overall leg length', 'Upper-leg and lower-leg length are separate controls.'),
@@ -173,7 +175,7 @@ export function controlsForCategory(
     return {
       category,
       label,
-      intro: 'Body sliders drive morph targets on the loaded body. 0.50 is the exported neutral.',
+      intro: 'The starting body is the 178 cm reference: about a 91 cm bust, a 61 cm waist, and 91 cm hips, with long legs. 0.50 on a shape slider is still the exported mesh. A plum bra and briefs stay on so the base body is shown covered.',
       sections: [sculptSection('body', availability), { title: 'Not on this model', controls: BODY_UNAVAILABLE }],
     };
   }

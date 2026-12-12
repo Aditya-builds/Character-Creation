@@ -31,6 +31,12 @@ The body mesh `base` uses one material, `TestFemale.body`. Its base colour is th
 
 Skin tone, undertone, freckles, and beauty marks are applied in a shader on `TestFemale.body` only. The shader divides each painted texel by the measured face colour `#e0b79c` and multiplies by the chosen tone, so the painted detail stays. Undertone is a cool, neutral, or warm shift that is scaled back to the same luminance. Freckles are a deterministic hash in the face UV island (about U 0.74–0.99, V 0.28–0.70) and fade out around the measured lip UV. Beauty marks are two fixed positions measured on the mesh: a cheek at UV 0.889, 0.449 and a chin at UV 0.978, 0.517. No extra texture is generated, and the character specification stores only the settings. The fallback model has a flat `Skin` material and no texture, so these controls stay unavailable there.
 
+## Reference body
+
+The editor opens on a reference figure rather than the exported average: about 178 cm tall, with a 91 cm bust, a 61 cm waist, and 91 cm hips, long legs, and pale skin. Height scales the whole scene graph. Waist, hips, bust, thighs, and leg length use the exported shape keys. Bust projection, the seat, the thighs, and a little extra waist shape also use runtime deltas in `src/rendering/body-shape.ts`, because the exported bust and thigh keys only move the surface by about a centimetre.
+
+The body stays covered by a plum bra and briefs generated from the body mesh (`src/rendering/underwear.ts`), so those sliders move the cloth. Nipple colour is painted out of the skin texture, and the groin is relaxed to a smooth surface (`src/rendering/mannequin.ts`). No extra mesh file was added. The body is still the CC0 MakeHuman hm08 mesh described above.
+
 ## Hair and clothing
 
 The hair mesh is `short04`: 983 vertices, 1,050 triangles, a card cap with the RGBA texture `short04_diffuse` (2048×2048). It is skinned to the body skeleton and has no morph targets. It covers the top of the head and leaves the back of the skull bare. Eyebrows and eyelashes are separate materials and are not recolored.

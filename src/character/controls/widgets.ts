@@ -31,7 +31,7 @@ export function createSliderControl(
   title.textContent = control.label;
   const readout = document.createElement('span');
   readout.className = 'control-value';
-  readout.textContent = value.toFixed(2);
+  readout.textContent = control.readout(value);
   heading.append(title, readout);
 
   const description = document.createElement('p');
@@ -52,7 +52,7 @@ export function createSliderControl(
   slider.addEventListener('keydown', handlers.onBegin);
   slider.addEventListener('input', () => {
     const next = Number(slider.value);
-    readout.textContent = next.toFixed(2);
+    readout.textContent = control.readout(next);
     handlers.onInput(next);
   });
   slider.addEventListener('change', handlers.onCommit);

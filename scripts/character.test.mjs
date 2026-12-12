@@ -240,7 +240,7 @@ test('the default specification is valid neutral data without morph names', () =
   assert.equal(result.specification.name, 'New character');
   assert.notEqual(result.specification, specification);
   for (const id of parameters.SCULPT_PARAMETER_IDS) {
-    assert.equal(result.specification.sculpt[id], 0.5);
+    assert.equal(result.specification.sculpt[id], parameters.SCULPT_PARAMETERS[id].start);
   }
   const json = JSON.stringify(result.specification);
   assert.equal(json.includes('nose-'), false);
@@ -276,7 +276,7 @@ test('sculpt updates clamp into the supported range', () => {
   const specification = documentModel.createDefaultSpecification();
   assert.equal(documentModel.withSculpt(specification, 'waistWidth', 2).sculpt.waistWidth, 1);
   assert.equal(documentModel.withSculpt(specification, 'waistWidth', -1).sculpt.waistWidth, 0);
-  assert.equal(specification.sculpt.waistWidth, 0.5);
+  assert.equal(specification.sculpt.waistWidth, parameters.SCULPT_PARAMETERS.waistWidth.start);
 });
 
 test('paired morphs use only one side at a time', () => {
@@ -445,14 +445,14 @@ test('reset operations restore neutral sculpt values without renaming the charac
   assert.equal(state.specification.sculpt.shoulderWidth, 0);
 
   state = editorState.resetCategory(state, 'body');
-  assert.equal(state.specification.sculpt.shoulderWidth, 0.5);
+  assert.equal(state.specification.sculpt.shoulderWidth, parameters.SCULPT_PARAMETERS.shoulderWidth.start);
   assert.equal(state.specification.name, 'Ada');
 
   state = editorState.previewSculpt(state, 'noseLength', 1);
   state = editorState.commitPreview(state, { ...state.specification, sculpt: { ...state.specification.sculpt, noseLength: 0.5 } });
   state = editorState.resetCharacter(state);
   assert.equal(state.specification.name, 'Ada');
-  for (const id of parameters.SCULPT_PARAMETER_IDS) assert.equal(state.specification.sculpt[id], 0.5);
+  for (const id of parameters.SCULPT_PARAMETER_IDS) assert.equal(state.specification.sculpt[id], parameters.SCULPT_PARAMETERS[id].start);
 
   const undone = editorState.undo(state);
   assert.equal(undone.specification.sculpt.noseLength, 1);
@@ -494,7 +494,7 @@ test('undo restores the specification from before a committed sculpt change', ()
   state = editorState.commitPreview(state, before);
   assert.equal(state.specification.sculpt.waistWidth, 0.8);
   state = editorState.undo(state);
-  assert.equal(state.specification.sculpt.waistWidth, 0.5);
+  assert.equal(state.specification.sculpt.waistWidth, parameters.SCULPT_PARAMETERS.waistWidth.start);
   state = editorState.redo(state);
   assert.equal(state.specification.sculpt.waistWidth, 0.8);
 });
@@ -530,7 +530,8 @@ test('unsupported catalogue controls stay disconnected', () => {
     assert.equal(bodySliders.find((control) => control.id === id).available, true, id);
   }
   const bodyNotes = body.sections.flatMap((section) => section.controls).filter((control) => control.kind !== 'slider');
-  assert.ok(bodyNotes.some((control) => control.label === 'Height'));
+  assert.equal(bodySliders.find((control) => control.id === 'height').available, true);
+  assert.ok(bodyNotes.every((control) => control.label !== 'Height'));
   assert.ok(bodyNotes.some((control) => control.label === 'Torso length'));
   assert.ok(bodyNotes.every((control) => control.connected === false));
 
@@ -604,8 +605,15 @@ test('combined sculpt controls keep one side of each pair and bounded mesh delta
     assert.ok(displacement.vertices > 0);
     assert.ok(displacement.maximum < 0.12, `${combination.map(([id]) => id).join('+')} moved ${displacement.maximum}`);
 
-    adapter.applyAll(surface, documentModel.createDefaultSpecification());
-    for (const name of adapter.targetNames()) assert.equal(surface.get(name), 0, name);
+    const reference = documentModel.createDefaultSpecification();
+    adapter.applyAll(surface, reference);
+    for (const id of parameters.SCULPT_PARAMETER_IDS) {
+      const mapping = adapter.mapping(id);
+      if (!mapping) continue;
+      const expected = pairs.pairWeights(reference.sculpt[id]);
+      for (const name of mapping.decrease) assert.equal(surface.get(name), expected.decrease, name);
+      for (const name of mapping.increase) assert.equal(surface.get(name), expected.increase, name);
+    }
     assert.equal(surface.get('$md-$ca-$fe-$yn'), 0.9902);
     assert.equal(surface.get('$md-universal-$fe-$yn-$av$mu-$av$wg'), 0.9902);
   }
@@ -619,11 +627,11 @@ test('undo and redo restore a new body control without touching the other sculpt
   assert.equal(state.specification.sculpt.chestWidth, 0.1);
   assert.equal(state.specification.sculpt.lipFullness, 0.5);
   state = editorState.undo(state);
-  assert.equal(state.specification.sculpt.chestWidth, 0.5);
+  assert.equal(state.specification.sculpt.chestWidth, parameters.SCULPT_PARAMETERS.chestWidth.start);
   state = editorState.redo(state);
   assert.equal(state.specification.sculpt.chestWidth, 0.1);
   state = editorState.resetCharacter(state);
-  for (const id of parameters.SCULPT_PARAMETER_IDS) assert.equal(state.specification.sculpt[id], 0.5);
+  for (const id of parameters.SCULPT_PARAMETER_IDS) assert.equal(state.specification.sculpt[id], parameters.SCULPT_PARAMETERS[id].start);
 });
 
 function luma(rgb) {
@@ -632,7 +640,7 @@ function luma(rgb) {
 
 test('default skin is the painted tone with no freckles or beauty mark', () => {
   const skin = skinModel.defaultSkin();
-  assert.equal(skin.tone, '#e0b79c');
+  assert.equal(skin.tone, skinModel.REFERENCE_SKIN_TONE);
   assert.equal(skin.undertone, 'neutral');
   assert.equal(skin.freckleIntensity, 0);
   assert.equal(skin.beautyPlacement, 'none');
@@ -677,7 +685,7 @@ test('skin tone, undertone, freckles, and beauty marks change the sampled colour
   const body = [0.46, 0.34];
   const lip = [0.9464, 0.5168];
   const albedo = [0.62, 0.4, 0.28];
-  const neutral = skinModel.defaultSkin();
+  const neutral = { ...skinModel.defaultSkin(), tone: skinModel.PAINTED_SKIN_TONE };
   const unchanged = skinAdjust.adjustSkinColor(albedo, neutral, cheek, reference);
   for (let channel = 0; channel < 3; channel += 1) {
     assert.ok(Math.abs(unchanged[channel] - albedo[channel]) < 0.0001);
@@ -743,7 +751,7 @@ test('skin changes undo, redo, reset, and round-trip without touching sculpt', (
   assert.equal(state.specification.skin.tone, '#8d552f');
   assert.equal(state.specification.sculpt.jawWidth, 0.5);
   state = editorState.undo(state);
-  assert.equal(state.specification.skin.tone, '#e0b79c');
+  assert.equal(state.specification.skin.tone, skinModel.REFERENCE_SKIN_TONE);
   assert.equal(state.specification.skin.freckleIntensity, 0);
   state = editorState.redo(state);
   assert.equal(state.specification.skin.freckleIntensity, 0.6);
@@ -754,7 +762,7 @@ test('skin changes undo, redo, reset, and round-trip without touching sculpt', (
   state = editorState.previewSculpt(state, 'jawWidth', 0.2);
   state = editorState.commitPreview(state, state.specification);
   state = editorState.resetCategory(state, 'skin');
-  assert.equal(state.specification.skin.tone, '#e0b79c');
+  assert.equal(state.specification.skin.tone, skinModel.REFERENCE_SKIN_TONE);
   assert.equal(state.specification.sculpt.jawWidth, 0.2);
   state = editorState.resetCharacter(state);
   assert.equal(state.specification.skin.beautyPlacement, 'none');
@@ -880,7 +888,7 @@ test('hair and clothing undo, redo, and reset without touching sculpt', () => {
   state = editorState.commitPreview(state, beforeDress);
   assert.equal(state.specification.hair.style, 'long');
   assert.equal(state.specification.clothing.outfit, 'dress');
-  assert.equal(state.specification.sculpt.chestWidth, 0.5);
+  assert.equal(state.specification.sculpt.chestWidth, parameters.SCULPT_PARAMETERS.chestWidth.start);
   state = editorState.undo(state);
   assert.equal(state.specification.clothing.outfit, 'none');
   assert.equal(state.specification.hair.style, 'long');
@@ -894,7 +902,7 @@ test('hair and clothing undo, redo, and reset without touching sculpt', () => {
   state = editorState.resetCharacter(state);
   assert.equal(state.specification.clothing.top, 'none');
   assert.equal(state.specification.hair.color, '#222323');
-  assert.equal(state.specification.sculpt.chestWidth, 0.5);
+  assert.equal(state.specification.sculpt.chestWidth, parameters.SCULPT_PARAMETERS.chestWidth.start);
   const roundTrip = documentModel.validateCharacterSpecification(JSON.parse(JSON.stringify(documentModel.createDefaultSpecification())));
   assert.equal(roundTrip.ok, true);
   assert.equal(roundTrip.specification.hair.style, 'short');
