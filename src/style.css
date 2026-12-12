@@ -112,6 +112,32 @@ canvas {
   gap: 8px;
 }
 
+.morph-test {
+  margin-bottom: 16px;
+}
+
+.morph-test button {
+  margin: 8px 0;
+}
+
+.morph {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  margin: 8px 0 0;
+  font-size: 0.72rem;
+}
+
+.morph-name {
+  overflow-wrap: anywhere;
+}
+
+.morph input {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 0;
+}
+
 .facts {
   display: grid;
   grid-template-columns: 108px 1fr;

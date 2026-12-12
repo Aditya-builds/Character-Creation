@@ -16,7 +16,9 @@ export function addLighting(scene: Scene): StudioLights {
   key.shadow.camera.right = 2.2;
   key.shadow.camera.top = 2.6;
   key.shadow.camera.bottom = -0.4;
-  key.shadow.bias = -0.0004;
+  key.shadow.bias = -0.00015;
+  key.shadow.normalBias = 0.02;
+  key.shadow.radius = 2;
 
   const fill = new DirectionalLight('#d7e4ff', 0.55);
   fill.position.set(-2.4, 2.2, -1.6);

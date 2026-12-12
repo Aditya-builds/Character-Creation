@@ -2,13 +2,16 @@ import { Box3, Mesh, MeshStandardMaterial, CircleGeometry, type Object3D } from 
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createCamera, frameBounds, type CameraFrame } from './camera';
 import { addLighting } from './lighting';
-import { loadCharacter, type LoadedCharacter } from './model-loader';
+import { loadCharacter, readMorphInfluence, resetMorphInfluences, setMorphInfluence, type LoadedCharacter } from './model-loader';
 import { createRenderer, disposeRenderer, resizeRenderer } from './renderer';
 import { createScene } from './scene';
 
 export type ViewerHandle = {
   showBody: () => void;
   showFace: () => void;
+  setMorph: (name: string, value: number) => void;
+  resetMorphs: () => void;
+  readMorph: (name: string) => number;
   dispose: () => void;
 };
 
@@ -107,6 +110,15 @@ export function mountCharacterViewer(
     },
     showFace() {
       showPreset('face');
+    },
+    setMorph(name, value) {
+      if (characterRoot) setMorphInfluence(characterRoot, name, value);
+    },
+    resetMorphs() {
+      if (characterRoot) resetMorphInfluences(characterRoot);
+    },
+    readMorph(name) {
+      return characterRoot ? readMorphInfluence(characterRoot, name) : 0;
     },
     dispose() {
       stopped = true;
