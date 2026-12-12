@@ -793,8 +793,6 @@ test('default hair is the painted short cap and clothing starts empty', () => {
   assert.equal(hair.style, 'short');
   assert.equal(hair.color, '#222323');
   assert.equal(hair.highlightAmount, 0);
-  assert.equal(clothing.top, 'none');
-  assert.equal(clothing.bottom, 'none');
   assert.equal(clothing.outfit, 'none');
   assert.deepEqual(clothingModel.wornGarments(clothing), []);
   const specification = documentModel.createDefaultSpecification();
@@ -811,45 +809,42 @@ test('hair and clothing validation accepts supported choices only', () => {
   saved.hair.color = '#E6C48A';
   saved.hair.highlight = '#fff1d6';
   saved.hair.highlightAmount = 0.4;
-  saved.clothing.top = 'tee';
-  saved.clothing.bottom = 'trousers';
-  saved.clothing.outfit = 'dress';
+  saved.clothing.outfit = 'halter-dress';
   const restored = documentModel.validateCharacterSpecification(saved);
   assert.equal(restored.ok, true);
   assert.equal(restored.specification.hair.style, 'bob');
   assert.equal(restored.specification.hair.color, '#e6c48a');
-  assert.deepEqual(clothingModel.wornGarments(restored.specification.clothing), ['dress']);
+  assert.deepEqual(clothingModel.wornGarments(restored.specification.clothing), ['halter-dress']);
 
   const curls = documentModel.cloneSpecification(specification);
   curls.hair.style = 'curls';
   assert.equal(documentModel.validateCharacterSpecification(curls).ok, false);
   const shoes = documentModel.cloneSpecification(specification);
-  shoes.clothing.top = 'boots';
+  shoes.clothing.outfit = 'boots';
   assert.equal(documentModel.validateCharacterSpecification(shoes).ok, false);
   const missing = documentModel.cloneSpecification(specification);
   delete missing.hair;
   assert.equal(documentModel.validateCharacterSpecification(missing).ok, false);
 });
 
-test('a dress replaces the top and trousers, and choosing a top removes the dress', () => {
+test('the halter dress outfit toggles on and off', () => {
   let clothing = clothingModel.defaultClothing();
-  clothing = clothingModel.equipTop(clothing, 'tee');
-  clothing = clothingModel.equipBottom(clothing, 'trousers');
-  assert.deepEqual(clothingModel.wornGarments(clothing), ['tee', 'trousers']);
-  clothing = clothingModel.equipOutfit(clothing, 'dress');
-  assert.deepEqual(clothingModel.wornGarments(clothing), ['dress']);
-  assert.equal(clothing.top, 'tee');
-  clothing = clothingModel.equipTop(clothing, 'tee');
-  assert.equal(clothing.outfit, 'none');
-  assert.deepEqual(clothingModel.wornGarments(clothing), ['tee', 'trousers']);
+  assert.deepEqual(clothingModel.wornGarments(clothing), []);
+  clothing = clothingModel.equipOutfit(clothing, 'halter-dress');
+  assert.deepEqual(clothingModel.wornGarments(clothing), ['halter-dress']);
+  clothing = clothingModel.equipOutfit(clothing, 'none');
+  assert.deepEqual(clothingModel.wornGarments(clothing), []);
 });
 
 test('garment regions stay on the body and off the face, and hair colour keeps strand brightness', () => {
-  assert.equal(garmentRegions.inTee([0.12, 1.18, 0.08]), true);
-  assert.equal(garmentRegions.inTee([0, 1.55, 0.1]), false);
-  assert.equal(garmentRegions.inTrousers([0.09, 0.52, 0.01]), true);
-  assert.equal(garmentRegions.inTrousers([0, 1.55, 0]), false);
-  assert.equal(garmentRegions.inDress([0.08, 0.7, 0.02]), true);
+  assert.equal(garmentRegions.inHalterBodice([0.1, 1.2, 0.05]), true);
+  assert.equal(garmentRegions.inHalterBodice([0.1, 1.2, -0.05]), false);
+  assert.equal(garmentRegions.inHalterKeyhole([0, 1.33, 0.06]), true);
+  assert.equal(garmentRegions.inHalterChoker([0.02, 1.41, 0.02]), true);
+  assert.equal(garmentRegions.inHalterSkirt([0.08, 0.7, 0.08]), true);
+  assert.equal(garmentRegions.inHalterSideSlit([0.14, 0.7, 0.02]), true);
+  assert.equal(garmentRegions.inHalterSkirt([0.14, 0.7, 0.02]), false);
+  assert.equal(garmentRegions.inHalterLaceStrip([0.13, 0.9, 0.01]), true);
   assert.equal(garmentRegions.inBob([0, 1.55, -0.04]), true);
   assert.equal(garmentRegions.inBob([0.02, 1.5, 0.12]), false);
   assert.equal(garmentRegions.inScalpCap([0, 1.55, -0.04]), true);
@@ -884,10 +879,10 @@ test('hair and clothing undo, redo, and reset without touching sculpt', () => {
   state = editorState.previewHair(state, { style: 'long', color: '#e6c48a' });
   state = editorState.commitPreview(state, beforeHair);
   const beforeDress = state.specification;
-  state = editorState.equipClothingOutfit(state, 'dress');
+  state = editorState.equipClothingOutfit(state, 'halter-dress');
   state = editorState.commitPreview(state, beforeDress);
   assert.equal(state.specification.hair.style, 'long');
-  assert.equal(state.specification.clothing.outfit, 'dress');
+  assert.equal(state.specification.clothing.outfit, 'halter-dress');
   assert.equal(state.specification.sculpt.chestWidth, parameters.SCULPT_PARAMETERS.chestWidth.start);
   state = editorState.undo(state);
   assert.equal(state.specification.clothing.outfit, 'none');
@@ -900,7 +895,7 @@ test('hair and clothing undo, redo, and reset without touching sculpt', () => {
   assert.equal(state.specification.hair.style, 'short');
   assert.equal(state.specification.clothing.outfit, 'none');
   state = editorState.resetCharacter(state);
-  assert.equal(state.specification.clothing.top, 'none');
+  assert.equal(state.specification.clothing.outfit, 'none');
   assert.equal(state.specification.hair.color, '#222323');
   assert.equal(state.specification.sculpt.chestWidth, parameters.SCULPT_PARAMETERS.chestWidth.start);
   const roundTrip = documentModel.validateCharacterSpecification(JSON.parse(JSON.stringify(documentModel.createDefaultSpecification())));

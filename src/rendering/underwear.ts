@@ -41,6 +41,14 @@ export function attachUnderwear(root: Object3D): void {
   }
 }
 
+/** Hidden while a full outfit (e.g. the halter dress) is worn over it. */
+export function setUnderwearVisible(root: Object3D, visible: boolean): void {
+  const bra = root.getObjectByName('Underwear.bra');
+  const briefs = root.getObjectByName('Underwear.briefs');
+  if (bra) bra.visible = visible;
+  if (briefs) briefs.visible = visible;
+}
+
 function findBody(root: Object3D): SkinnedMesh | null {
   let found: SkinnedMesh | null = null;
   let morphs = 0;

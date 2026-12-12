@@ -227,7 +227,7 @@ export function controlsForCategory(
       category,
       label,
       intro: skin.available
-        ? 'A dress is worn on its own. A t-shirt and trousers can be worn together. Other catalogue pieces are not listed because they have no mesh.'
+        ? 'The halter mini dress is the only outfit built so far. Pick it, or stay in the default underwear layer.'
         : 'This model has no body to fit clothing to.',
       sections: [],
       clothing: skin,

@@ -11,11 +11,9 @@ import {
   SRGBColorSpace,
   type Material,
 } from 'three';
-import type { ClothingSettings } from '../character/specification/clothing';
-import { wornGarments } from '../character/specification/clothing';
 import type { HairSettings } from '../character/specification/hair';
 import { buildFittedShell } from './fitted-shell';
-import { inBob, inDress, inLongHair, inScalpCap, inTee, inTrousers, styleUsesCards } from './garment-regions';
+import { inBob, inLongHair, inScalpCap, styleUsesCards } from './garment-regions';
 import { applyHairCards } from './hair-material';
 
 const BODY_MATERIAL = 'TestFemale.body';
@@ -25,13 +23,9 @@ type Wardrobe = {
   cap: SkinnedMesh | null;
   bob: SkinnedMesh | null;
   longHair: SkinnedMesh | null;
-  tee: SkinnedMesh | null;
-  trousers: SkinnedMesh | null;
-  dress: SkinnedMesh | null;
 };
 
 const wardrobes = new WeakMap<Object3D, Wardrobe>();
-let weave: CanvasTexture | null = null;
 let strands: CanvasTexture | null = null;
 
 export function modelSupportsFittedAssets(root: Object3D): boolean {
@@ -40,35 +34,6 @@ export function modelSupportsFittedAssets(root: Object3D): boolean {
 
 export function appearanceSwapAllocatesGeometry(): boolean {
   return false;
-}
-
-function fabricTexture(): CanvasTexture {
-  if (weave) return weave;
-  const canvas = document.createElement('canvas');
-  canvas.width = 64;
-  canvas.height = 64;
-  const context = canvas.getContext('2d');
-  if (!context) throw new Error('Could not prepare the fabric texture.');
-  context.fillStyle = '#f3f3f3';
-  context.fillRect(0, 0, 64, 64);
-  context.strokeStyle = 'rgba(40, 32, 28, 0.14)';
-  context.lineWidth = 1;
-  for (let line = 0; line < 64; line += 4) {
-    context.beginPath();
-    context.moveTo(line, 0);
-    context.lineTo(line, 64);
-    context.stroke();
-    context.beginPath();
-    context.moveTo(0, line);
-    context.lineTo(64, line);
-    context.stroke();
-  }
-  weave = new CanvasTexture(canvas);
-  weave.wrapS = RepeatWrapping;
-  weave.wrapT = RepeatWrapping;
-  weave.colorSpace = SRGBColorSpace;
-  weave.needsUpdate = true;
-  return weave;
 }
 
 function strandTexture(): CanvasTexture {
@@ -91,20 +56,6 @@ function strandTexture(): CanvasTexture {
   strands.colorSpace = SRGBColorSpace;
   strands.needsUpdate = true;
   return strands;
-}
-
-function clothingMaterial(hex: string, roughness: number): MeshStandardMaterial {
-  const material = new MeshStandardMaterial({
-    map: fabricTexture(),
-    color: new Color(hex),
-    roughness,
-    metalness: 0,
-    side: DoubleSide,
-  });
-  material.polygonOffset = true;
-  material.polygonOffsetFactor = -2;
-  material.polygonOffsetUnits = -2;
-  return material;
 }
 
 function hairShellMaterial(hex: string): MeshStandardMaterial {
@@ -168,9 +119,6 @@ function ensure(root: Object3D): Wardrobe | null {
   const cap = buildFittedShell(body, (x, y, z) => inScalpCap([x, y, z]), 0.01, 1.55);
   const bob = buildFittedShell(body, (x, y, z) => inBob([x, y, z]), 0.022, 1.55);
   const longHair = buildFittedShell(body, (x, y, z) => inLongHair([x, y, z]), 0.02, 1.2);
-  const tee = buildFittedShell(body, (x, y, z) => inTee([x, y, z]), 0.014, 1.15);
-  const trousers = buildFittedShell(body, (x, y, z) => inTrousers([x, y, z]), 0.014, 0.7);
-  const dress = buildFittedShell(body, (x, y, z) => inDress([x, y, z]), 0.014, 1.0);
   const parent = body.parent ?? root;
   for (const shell of [cap, bob, longHair]) {
     if (!shell) continue;
@@ -181,18 +129,7 @@ function ensure(root: Object3D): Wardrobe | null {
     shell.visible = false;
     parent.add(shell);
   }
-  const pieces: [SkinnedMesh | null, string, number][] = [
-    [tee, '#f4efe8', 0.84],
-    [trousers, '#2c3138', 0.72],
-    [dress, '#7d3b45', 0.58],
-  ];
-  for (const [shell, color, roughness] of pieces) {
-    if (!shell) continue;
-    shell.material = clothingMaterial(color, roughness);
-    shell.visible = false;
-    parent.add(shell);
-  }
-  const wardrobe: Wardrobe = { cards, cap, bob, longHair, tee, trousers, dress };
+  const wardrobe: Wardrobe = { cards, cap, bob, longHair };
   wardrobes.set(root, wardrobe);
   return wardrobe;
 }
@@ -205,8 +142,8 @@ function paintShell(mesh: SkinnedMesh | null, hex: string, highlight: string, am
   material.emissiveIntensity = amount * 0.45;
 }
 
-/** Show the selected hair and garments. Geometries are built once per character. */
-export function applyWardrobe(root: Object3D, hair: HairSettings, clothing: ClothingSettings): void {
+/** Show the selected hair style. Geometries are built once per character. */
+export function applyWardrobe(root: Object3D, hair: HairSettings): void {
   const wardrobe = ensure(root);
   if (!wardrobe) return;
   for (const material of materialsOf(wardrobe.cards)) applyHairCards(material, hair);
@@ -218,26 +155,12 @@ export function applyWardrobe(root: Object3D, hair: HairSettings, clothing: Clot
   paintShell(wardrobe.cap, hair.color, hair.highlight, hair.highlightAmount);
   paintShell(wardrobe.bob, hair.color, hair.highlight, hair.highlightAmount);
   paintShell(wardrobe.longHair, hair.color, hair.highlight, hair.highlightAmount);
-
-  const worn = new Set(wornGarments(clothing));
-  if (wardrobe.tee) {
-    wardrobe.tee.visible = worn.has('tee');
-    (wardrobe.tee.material as MeshStandardMaterial).color.set(clothing.topColor);
-  }
-  if (wardrobe.trousers) {
-    wardrobe.trousers.visible = worn.has('trousers');
-    (wardrobe.trousers.material as MeshStandardMaterial).color.set(clothing.bottomColor);
-  }
-  if (wardrobe.dress) {
-    wardrobe.dress.visible = worn.has('dress');
-    (wardrobe.dress.material as MeshStandardMaterial).color.set(clothing.outfitColor);
-  }
 }
 
 export function disposeWardrobe(root: Object3D): void {
   const wardrobe = wardrobes.get(root);
   if (!wardrobe) return;
-  for (const mesh of [wardrobe.cap, wardrobe.bob, wardrobe.longHair, wardrobe.tee, wardrobe.trousers, wardrobe.dress]) {
+  for (const mesh of [wardrobe.cap, wardrobe.bob, wardrobe.longHair]) {
     if (!mesh) continue;
     mesh.removeFromParent();
     mesh.geometry.dispose();
@@ -246,10 +169,6 @@ export function disposeWardrobe(root: Object3D): void {
     material.dispose();
   }
   wardrobes.delete(root);
-  if (weave) {
-    weave.dispose();
-    weave = null;
-  }
   if (strands) {
     strands.dispose();
     strands = null;

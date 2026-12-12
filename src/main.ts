@@ -19,10 +19,7 @@ import {
   previewSculpt,
   previewSkin,
   previewHair,
-  equipClothingTop,
-  equipClothingBottom,
   equipClothingOutfit,
-  previewClothing,
   redo,
   replaceSculptValues,
   resetCategory,
@@ -44,7 +41,6 @@ import {
 import type { CharacterSpecification } from './character/specification/document';
 import type { SkinSettings } from './character/specification/skin';
 import type { HairSettings } from './character/specification/hair';
-import type { ClothingSettings } from './character/specification/clothing';
 import { mountCharacterViewer, type ViewerHandle } from './rendering/character-viewer';
 import './style.css';
 
@@ -338,17 +334,7 @@ function paintPanel(): void {
   }
   if (panel.clothing) {
     renderClothingPanel(inspector, panel, state.specification.clothing, {
-      onBegin: beginGesture,
-      onTop: (top) => commitWorn(equipClothingTop(state, top)),
-      onBottom: (bottom) => commitWorn(equipClothingBottom(state, bottom)),
       onOutfit: (outfit) => commitWorn(equipClothingOutfit(state, outfit)),
-      onTopColor: (topColor) => updateClothing({ topColor }),
-      onBottomColor: (bottomColor) => updateClothing({ bottomColor }),
-      onOutfitColor: (outfitColor) => updateClothing({ outfitColor }),
-      onCommit: () => {
-        commitGesture();
-        paint();
-      },
       onResetSetting: (id) => {
         gestureBefore = null;
         state = resetClothingSetting(state, id);
@@ -403,7 +389,8 @@ function commitGesture(): void {
 
 function applyLook(): void {
   viewer?.applySkin(state.specification.skin);
-  viewer?.applyWardrobe(state.specification.hair, state.specification.clothing);
+  viewer?.applyWardrobe(state.specification.hair);
+  viewer?.applyOutfit(state.specification.clothing);
 }
 
 function updateHair(patch: Partial<HairSettings>): void {
@@ -418,11 +405,6 @@ function commitHair(patch: Partial<HairSettings>): void {
   state = commitPreview(state, before);
   applyLook();
   paint();
-}
-
-function updateClothing(patch: Partial<ClothingSettings>): void {
-  state = previewClothing(state, patch);
-  applyLook();
 }
 
 function commitWorn(next: EditorState): void {

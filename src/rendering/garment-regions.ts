@@ -5,28 +5,6 @@
 
 export type BodyPoint = [number, number, number];
 
-function sleeve(x: number, y: number): boolean {
-  const across = Math.abs(x);
-  return y >= 0.82 && y <= 1.38 && across >= 0.16 && across <= 0.52;
-}
-
-export function inTee(point: BodyPoint): boolean {
-  const [x, y] = point;
-  const torso = y >= 0.98 && y <= 1.38 && Math.abs(x) <= 0.22;
-  return torso || sleeve(x, y);
-}
-
-export function inTrousers(point: BodyPoint): boolean {
-  const [x, y] = point;
-  return y >= 0.06 && y <= 1.05 && Math.abs(x) <= 0.32;
-}
-
-export function inDress(point: BodyPoint): boolean {
-  const [x, y] = point;
-  const skirt = y >= 0.45 && y <= 1.38 && Math.abs(x) <= 0.28;
-  return skirt || sleeve(x, y);
-}
-
 /** Back of the head, where the short card cap does not reach. */
 export function inScalpCap(point: BodyPoint): boolean {
   const [x, y, z] = point;
@@ -72,4 +50,53 @@ export function inBriefs(point: BodyPoint): boolean {
   if (y >= 0.82) return across <= 0.13;
   if (y >= 0.76) return across <= 0.08;
   return across <= 0.045;
+}
+
+/**
+ * Halter mini dress. A fitted bodice (waist to under the collarbone) with an open back
+ * and a small keyhole, a choker collar at the neck, and a wraparound mid-thigh skirt with
+ * side slits. The side-seam lace strip is a separate overlay, see inLaceStrip below.
+ */
+
+/** Small horizontal cutout on the upper chest, clearly above the bust and below the choker. */
+export function inHalterKeyhole(point: BodyPoint): boolean {
+  const [x, y, z] = point;
+  return y >= 1.32 && y <= 1.365 && Math.abs(x) <= 0.045 && z > 0.045;
+}
+
+/** Fitted front and sides from the waist to the base of the neck. The back stays bare. */
+export function inHalterBodice(point: BodyPoint): boolean {
+  const [x, y, z] = point;
+  const across = Math.abs(x);
+  if (across > 0.185 || y < 1.0 || y > 1.41) return false;
+  if (z < -0.02) return false;
+  return !inHalterKeyhole(point);
+}
+
+/** High choker band that circles the neck, just below the jaw. */
+export function inHalterChoker(point: BodyPoint): boolean {
+  const [x, y, z] = point;
+  return y >= 1.4 && y <= 1.432 && Math.abs(x) <= 0.065 && z >= -0.075 && z <= 0.085;
+}
+
+/** Vertical gap on the outer side of each thigh, from the hip to mid-thigh. */
+export function inHalterSideSlit(point: BodyPoint): boolean {
+  const [x, y, z] = point;
+  const across = Math.abs(x);
+  return y >= 0.6 && y <= 0.95 && across >= 0.09 && across <= 0.19 && Math.abs(z) <= 0.045;
+}
+
+/** Wraparound mid-thigh skirt, with the side slits left open. */
+export function inHalterSkirt(point: BodyPoint): boolean {
+  const [x, y] = point;
+  const across = Math.abs(x);
+  if (across > 0.19 || y < 0.58 || y > 1.0) return false;
+  return !inHalterSideSlit(point);
+}
+
+/** Decorative lace-up strip along the side seam, bridging the bodice and the skirt slit. */
+export function inHalterLaceStrip(point: BodyPoint): boolean {
+  const [x, y, z] = point;
+  const across = Math.abs(x);
+  return y >= 0.74 && y <= 1.32 && across >= 0.09 && across <= 0.19 && Math.abs(z) <= 0.05;
 }

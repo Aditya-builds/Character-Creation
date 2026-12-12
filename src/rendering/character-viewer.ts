@@ -14,6 +14,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { applyBodyHeight, applyBodyShape, installBodyShapes } from './body-shape';
 import { applyMannequin } from './mannequin';
 import { attachUnderwear } from './underwear';
+import { applyOutfit } from './outfits/halter-dress';
 import type { SculptParameterId } from '../character/specification/parameters';
 import { createCamera, frameBounds, type CameraFrame, type CameraSide } from './camera';
 import { addLighting } from './lighting';
@@ -48,7 +49,8 @@ export type ViewerHandle = {
   readMorph: (name: string) => number;
   hasMorph: (name: string) => boolean;
   applySkin: (settings: SkinSettings) => void;
-  applyWardrobe: (hair: HairSettings, clothing: ClothingSettings) => void;
+  applyWardrobe: (hair: HairSettings) => void;
+  applyOutfit: (clothing: ClothingSettings) => void;
   syncFigure: (sculpt: Record<SculptParameterId, number>, reframe?: boolean) => void;
   dispose: () => void;
 };
@@ -200,8 +202,11 @@ export function mountCharacterViewer(
     applySkin(settings) {
       if (characterRoot) applySkinAppearance(characterRoot, settings);
     },
-    applyWardrobe(hair, clothing) {
-      if (characterRoot) applyWardrobe(characterRoot, hair, clothing);
+    applyWardrobe(hair) {
+      if (characterRoot) applyWardrobe(characterRoot, hair);
+    },
+    applyOutfit(clothing) {
+      if (characterRoot && bodyMesh) applyOutfit(characterRoot, bodyMesh, clothing);
     },
     syncFigure(sculpt, reframe = false) {
       if (!characterRoot || !bodyMesh) return;
