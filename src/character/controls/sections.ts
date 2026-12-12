@@ -120,19 +120,20 @@ function sculptSection(category: 'face' | 'body', availability: SculptAvailabili
 }
 
 const FACE_UNAVAILABLE: ControlModel[] = [
-  note('face.width', 'Face width', 'No face-width morph is exported.'),
-  note('face.length', 'Face length', 'No face-length morph is exported.'),
-  note('face.jaw', 'Jaw width', 'No jaw-width morph is exported. Chin width is a separate control.'),
-  note('eyes.size', 'Eye size', 'Eye height is available. There is no overall eye-size target.'),
+  note('face.width', 'Face width', 'Widening the whole face would leave the eyes, brows, and lashes in place. Cheekbones are a separate control.'),
+  note('face.length', 'Face length', 'Lengthening the face would leave the eyes, teeth, and tongue in place.'),
+  note('face.jawShape', 'Jaw shape', 'Jaw width is a slider. There is no jaw-shape preset on this mesh.'),
+  note('eyes.size', 'Eye size', 'The eyeballs are a separate mesh and do not follow body morphs. Eye height only moves the lids.'),
+  note('eyes.depth', 'Eye depth', 'Moving the sockets in or out would leave the eyeballs behind.'),
   choices('eyes.shape', 'Eye shape', 'eye-shape'),
   choices('eyes.brows', 'Eyebrow shape', 'eyebrow'),
   color('eyes.color', 'Eye colour', DEFAULT_PLAYER_APPEARANCE.eyes.eyeColor),
   color('eyes.browColor', 'Eyebrow colour', DEFAULT_PLAYER_APPEARANCE.eyes.eyebrowColor),
-  note('nose.bridge', 'Nose bridge', 'No nose-bridge morph is exported.'),
   choices('nose.tipShape', 'Nose tip shape', 'nose-tip'),
-  note('mouth.fullness', 'Lip fullness', 'No lip-fullness morph is exported. Mouth height is a separate control.'),
-  note('mouth.upper', 'Upper lip', 'No upper-lip morph is exported.'),
-  note('mouth.lower', 'Lower lip', 'No lower-lip morph is exported.'),
+  note('nose.nostrilShape', 'Nostril shape', 'Nostril width is the nose-width slider. There is no nostril-shape target.'),
+  note('mouth.position', 'Mouth position', 'Moving the mouth would leave the teeth and tongue in place.'),
+  note('mouth.upper', 'Upper lip', 'Lip fullness moves both lips together. A separate upper lip would open the mouth onto the teeth.'),
+  note('mouth.lower', 'Lower lip', 'Lip fullness moves both lips together. A separate lower lip would open the mouth onto the teeth.'),
   color('mouth.color', 'Lip colour', DEFAULT_PLAYER_APPEARANCE.mouth.lipColor),
 ];
 

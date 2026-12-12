@@ -154,6 +154,22 @@ test('the MPFB adapter maps sculpt ids onto exported morph targets', () => {
     decrease: ['forehead-nubian-decr'],
     increase: ['forehead-nubian-incr'],
   });
+  assert.deepEqual(adapter.mapping('jawWidth'), {
+    decrease: ['jaw-width-decr'],
+    increase: ['jaw-width-incr'],
+  });
+  assert.deepEqual(adapter.mapping('chinProjection'), {
+    decrease: ['chin-projection-decr'],
+    increase: ['chin-projection-incr'],
+  });
+  assert.deepEqual(adapter.mapping('lipFullness'), {
+    decrease: ['lip-fullness-decr'],
+    increase: ['lip-fullness-incr'],
+  });
+  assert.deepEqual(adapter.mapping('noseBridgeHeight'), {
+    decrease: ['nose-bridge-height-decr'],
+    increase: ['nose-bridge-height-incr'],
+  });
   assert.deepEqual(morphNames('assets/models/base-human.glb'), []);
   assert.equal(adapters.adapterForModel('base-human').mapping('noseWidth'), null);
   assert.equal(support.describeSupport(adapters.adapterForModel('base-human'), null, 'chinWidth').available, false);
@@ -177,6 +193,16 @@ test('applying a sculpt value writes the pair and leaves the other side and macr
   assert.deepEqual(weights(surface, ['l-cheek-bones-decr', 'r-cheek-bones-decr', 'l-cheek-bones-incr', 'r-cheek-bones-incr']), [0, 0, 0, 0]);
   assert.equal(surface.get('$md-$ca-$fe-$yn'), 0.99);
   assert.equal(adapter.readParameter(surface, 'noseWidth'), 1);
+
+  adapter.applyParameter(surface, 'jawWidth', 1);
+  adapter.applyParameter(surface, 'chinProjection', 0);
+  adapter.applyParameter(surface, 'lipFullness', 0.75);
+  adapter.applyParameter(surface, 'noseBridgeHeight', 0.5);
+  assert.deepEqual(weights(surface, ['jaw-width-decr', 'jaw-width-incr']), [0, 1]);
+  assert.deepEqual(weights(surface, ['chin-projection-decr', 'chin-projection-incr']), [1, 0]);
+  assert.deepEqual(weights(surface, ['lip-fullness-decr', 'lip-fullness-incr']), [0, 0.5]);
+  assert.deepEqual(weights(surface, ['nose-bridge-height-decr', 'nose-bridge-height-incr']), [0, 0]);
+  assert.equal(surface.get('$md-$ca-$fe-$yn'), 0.99);
 });
 
 test('a missing morph target marks the control unavailable and writes nothing', () => {
@@ -272,10 +298,12 @@ test('unsupported catalogue controls stay disconnected', () => {
   };
   const face = sections.controlsForCategory('face', availability);
   const sliders = face.sections.flatMap((section) => section.controls).filter((control) => control.kind === 'slider');
-  assert.equal(sliders.find((control) => control.id === 'noseWidth').available, true);
+  assert.equal(sliders.find((control) => control.id === 'jawWidth').available, true);
+  assert.equal(sliders.find((control) => control.id === 'lipFullness').available, true);
   assert.equal(sliders.some((control) => control.id === 'faceWidth'), false);
   const unavailable = face.sections.flatMap((section) => section.controls).filter((control) => control.kind !== 'slider');
-  assert.ok(unavailable.some((control) => control.label === 'Jaw width'));
+  assert.ok(unavailable.some((control) => control.label === 'Face width'));
+  assert.ok(unavailable.some((control) => control.label === 'Eye size'));
   assert.ok(unavailable.every((control) => control.connected === false));
 
   const clothing = sections.controlsForCategory('clothing', availability);

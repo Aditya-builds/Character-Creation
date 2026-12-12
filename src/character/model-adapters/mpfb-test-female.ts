@@ -24,6 +24,10 @@ const MPFB_MAPPINGS: Record<SculptParameterId, MorphPair> = {
     decrease: ['nose-scale-vert-decr'],
     increase: ['nose-scale-vert-incr'],
   },
+  noseBridgeHeight: {
+    decrease: ['nose-bridge-height-decr'],
+    increase: ['nose-bridge-height-incr'],
+  },
   noseTipWidth: {
     decrease: ['nose-point-width-decr'],
     increase: ['nose-point-width-incr'],
@@ -36,6 +40,14 @@ const MPFB_MAPPINGS: Record<SculptParameterId, MorphPair> = {
     decrease: ['mouth-scale-vert-decr'],
     increase: ['mouth-scale-vert-incr'],
   },
+  lipFullness: {
+    decrease: ['lip-fullness-decr'],
+    increase: ['lip-fullness-incr'],
+  },
+  jawWidth: {
+    decrease: ['jaw-width-decr'],
+    increase: ['jaw-width-incr'],
+  },
   chinWidth: {
     decrease: ['chin-width-decr'],
     increase: ['chin-width-incr'],
@@ -43,6 +55,10 @@ const MPFB_MAPPINGS: Record<SculptParameterId, MorphPair> = {
   chinHeight: {
     decrease: ['chin-height-decr'],
     increase: ['chin-height-incr'],
+  },
+  chinProjection: {
+    decrease: ['chin-projection-decr'],
+    increase: ['chin-projection-incr'],
   },
   cheekbones: {
     decrease: ['l-cheek-bones-decr', 'r-cheek-bones-decr'],
