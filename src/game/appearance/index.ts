@@ -16,7 +16,8 @@ export {
 } from './catalogue';
 export type {
   AccessoryId,
-  AssetAvailability,
+  ModelConnection,
+  OptionListing,
   AssetCategory,
   AssetDefinition,
   BottomId,

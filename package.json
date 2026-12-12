@@ -4,10 +4,12 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "dev": "vite",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
     "test": "node --test scripts/appearance.test.mjs",
-    "build": "tsc --noEmit"
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
   },
   "engines": {
     "node": ">=20"

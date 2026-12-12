@@ -241,8 +241,14 @@ test('asset catalogue ids are unique', () => {
   }
   for (const asset of catalogue.ASSET_CATALOGUE) {
     assert.ok(asset.name.length > 0);
-    assert.ok(asset.availability === 'available' || asset.availability === 'unavailable');
+    assert.equal(asset.listing, 'listed');
+    assert.equal(asset.model, 'unconnected');
   }
+  const hair = catalogue.ASSET_CATALOGUE.find(
+    (asset) => asset.category === 'hairstyle' && asset.id === defaults.DEFAULT_PLAYER_APPEARANCE.hair.hairstyle,
+  );
+  assert.equal(hair.model, 'unconnected');
+  assert.equal(appearance.validatePlayerAppearance(defaults.DEFAULT_PLAYER_APPEARANCE).ok, true);
 });
 
 test('version handling accepts the current schema and rejects others', () => {
