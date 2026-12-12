@@ -1,0 +1,93 @@
+/**
+ * Stable sculpt ids for the character editor.
+ * Morph target names belong to a model adapter, not to this description.
+ * 0 is the smaller extreme, 0.5 is the exported neutral, 1 is the larger extreme.
+ */
+
+export const CHARACTER_SPECIFICATION_VERSION = 1;
+
+export const EDITOR_CATEGORIES = [
+  { id: 'face', label: 'Face' },
+  { id: 'body', label: 'Body' },
+  { id: 'skin', label: 'Skin' },
+  { id: 'hair', label: 'Hair' },
+  { id: 'makeup', label: 'Makeup' },
+  { id: 'clothing', label: 'Clothing' },
+  { id: 'accessories', label: 'Accessories' },
+] as const;
+
+export type EditorCategory = (typeof EDITOR_CATEGORIES)[number]['id'];
+
+export const SCULPT_PARAMETER_IDS = [
+  'eyeHeight',
+  'eyeSpacing',
+  'noseWidth',
+  'noseLength',
+  'noseTipWidth',
+  'mouthWidth',
+  'mouthHeight',
+  'chinWidth',
+  'chinHeight',
+  'cheekbones',
+  'forehead',
+  'shoulderWidth',
+  'waistWidth',
+  'hipWidth',
+  'bust',
+  'upperArmLength',
+  'upperLegLength',
+  'lowerLegLength',
+] as const;
+
+export type SculptParameterId = (typeof SCULPT_PARAMETER_IDS)[number];
+
+export type SculptParameter = {
+  id: SculptParameterId;
+  label: string;
+  description: string;
+  category: 'face' | 'body';
+  min: 0;
+  max: 1;
+  neutral: 0.5;
+};
+
+const FACE = 'face' as const;
+const BODY = 'body' as const;
+
+function sculpt(id: SculptParameterId, label: string, description: string, category: 'face' | 'body'): SculptParameter {
+  return { id, label, description, category, min: 0, max: 1, neutral: 0.5 };
+}
+
+export const SCULPT_PARAMETERS: Record<SculptParameterId, SculptParameter> = {
+  eyeHeight: sculpt('eyeHeight', 'Eye height', 'Raises or lowers both eyes together.', FACE),
+  eyeSpacing: sculpt('eyeSpacing', 'Eye spacing', '0 brings the eyes closer. 1 moves them apart.', FACE),
+  noseWidth: sculpt('noseWidth', 'Nose width', 'Width across the nostrils.', FACE),
+  noseLength: sculpt('noseLength', 'Nose length', 'Vertical length of the nose.', FACE),
+  noseTipWidth: sculpt('noseTipWidth', 'Nose tip width', 'Width of the nose tip. This is not a tip-shape preset.', FACE),
+  mouthWidth: sculpt('mouthWidth', 'Mouth width', 'Width of the mouth.', FACE),
+  mouthHeight: sculpt('mouthHeight', 'Mouth height', 'Vertical scale of the mouth. This model has no separate lip-fullness target.', FACE),
+  chinWidth: sculpt('chinWidth', 'Chin width', 'Width of the chin.', FACE),
+  chinHeight: sculpt('chinHeight', 'Chin height', 'Height of the chin.', FACE),
+  cheekbones: sculpt('cheekbones', 'Cheekbones', 'Prominence of both cheekbones.', FACE),
+  forehead: sculpt(
+    'forehead',
+    'Forehead',
+    'The only exported forehead pair is a nubian forehead shape, so this slider drives that shape.',
+    FACE,
+  ),
+  shoulderWidth: sculpt('shoulderWidth', 'Shoulder width', 'Distance between the shoulders.', BODY),
+  waistWidth: sculpt('waistWidth', 'Waist width', 'Circumference of the waist.', BODY),
+  hipWidth: sculpt('hipWidth', 'Hip width', 'Width of the hips.', BODY),
+  bust: sculpt('bust', 'Bust', 'Breast volume. 0.5 is the exported body.', BODY),
+  upperArmLength: sculpt('upperArmLength', 'Upper-arm length', 'Length of the upper arm. The forearm has no separate target.', BODY),
+  upperLegLength: sculpt('upperLegLength', 'Upper-leg length', 'Length of the thigh.', BODY),
+  lowerLegLength: sculpt('lowerLegLength', 'Lower-leg length', 'Length of the lower leg.', BODY),
+};
+
+export function isSculptParameterId(value: string): value is SculptParameterId {
+  return (SCULPT_PARAMETER_IDS as readonly string[]).includes(value);
+}
+
+export function sculptIdsInCategory(category: EditorCategory): SculptParameterId[] {
+  return SCULPT_PARAMETER_IDS.filter((id) => SCULPT_PARAMETERS[id].category === category);
+}

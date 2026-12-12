@@ -1,25 +1,33 @@
 import { Box3, Mesh, MeshStandardMaterial, CircleGeometry, type Object3D } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { createCamera, frameBounds, type CameraFrame } from './camera';
+import { createCamera, frameBounds, type CameraFrame, type CameraSide } from './camera';
 import { addLighting } from './lighting';
-import { loadCharacter, readMorphInfluence, resetMorphInfluences, setMorphInfluence, type LoadedCharacter } from './model-loader';
+import { hasMorphTarget, loadCharacter, readMorphInfluence, resetMorphInfluences, setMorphInfluence, type LoadedCharacter } from './model-loader';
 import { createRenderer, disposeRenderer, resizeRenderer } from './renderer';
 import { createScene } from './scene';
 
 export type ViewerHandle = {
   showBody: () => void;
   showFace: () => void;
+  showFront: () => void;
+  showSide: () => void;
+  showRear: () => void;
+  resetCamera: () => void;
   setMorph: (name: string, value: number) => void;
   resetMorphs: () => void;
   readMorph: (name: string) => number;
+  hasMorph: (name: string) => boolean;
   dispose: () => void;
 };
+
+type CameraPreset = 'front' | 'face' | 'side' | 'rear' | 'free';
 
 export function mountCharacterViewer(
   viewport: HTMLElement,
   canvas: HTMLCanvasElement,
   onLoaded: (character: LoadedCharacter) => void,
   onError: (message: string) => void,
+  onViewFree?: () => void,
 ): ViewerHandle {
   const scene = createScene();
   const camera = createCamera(1);
@@ -44,7 +52,7 @@ export function mountCharacterViewer(
   let characterRoot: Object3D | null = null;
   let bounds: Box3 | null = null;
   let headBounds: Box3 | null = null;
-  let preset: 'body' | 'face' | 'free' = 'body';
+  let preset: CameraPreset = 'front';
 
   const applyFrame = (next: CameraFrame) => {
     // Finish any in-progress damping first. Otherwise the next update
@@ -57,11 +65,12 @@ export function mountCharacterViewer(
     controls.enableDamping = true;
   };
 
-  const showPreset = (next: 'body' | 'face') => {
-    const box = next === 'body' ? bounds : headBounds;
+  const showPreset = (next: Exclude<CameraPreset, 'free'>) => {
+    const box = next === 'face' ? headBounds : bounds;
     if (!box) return;
+    const side: CameraSide = next === 'side' ? 'side' : next === 'rear' ? 'rear' : 'front';
     preset = next;
-    applyFrame(frameBounds(box, camera.fov, camera.aspect));
+    applyFrame(frameBounds(box, camera.fov, camera.aspect, undefined, side));
   };
 
   const resize = () => {
@@ -71,7 +80,9 @@ export function mountCharacterViewer(
   };
 
   controls.addEventListener('start', () => {
+    if (preset === 'free') return;
     preset = 'free';
+    onViewFree?.();
   });
 
   const observer = new ResizeObserver(resize);
@@ -96,7 +107,7 @@ export function mountCharacterViewer(
       const height = bounds.max.y - bounds.min.y;
       controls.minDistance = Math.max(0.35, height * 0.22);
       controls.maxDistance = Math.max(4, height * 4.2);
-      showPreset('body');
+      showPreset('front');
       onLoaded(character);
     })
     .catch((error: unknown) => {
@@ -106,10 +117,22 @@ export function mountCharacterViewer(
 
   return {
     showBody() {
-      showPreset('body');
+      showPreset('front');
     },
     showFace() {
       showPreset('face');
+    },
+    showFront() {
+      showPreset('front');
+    },
+    showSide() {
+      showPreset('side');
+    },
+    showRear() {
+      showPreset('rear');
+    },
+    resetCamera() {
+      showPreset('front');
     },
     setMorph(name, value) {
       if (characterRoot) setMorphInfluence(characterRoot, name, value);
@@ -119,6 +142,9 @@ export function mountCharacterViewer(
     },
     readMorph(name) {
       return characterRoot ? readMorphInfluence(characterRoot, name) : 0;
+    },
+    hasMorph(name) {
+      return characterRoot ? hasMorphTarget(characterRoot, name) : false;
     },
     dispose() {
       stopped = true;

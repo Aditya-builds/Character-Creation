@@ -1,47 +1,102 @@
-import { ASSET_CATALOGUE, type AssetCategory } from './game/appearance/catalogue';
-import { DEFAULT_PLAYER_APPEARANCE } from './game/appearance/defaults';
 import { validatePlayerAppearance } from './game/appearance/validate';
+import { DEFAULT_PLAYER_APPEARANCE } from './game/appearance/defaults';
+import { describeSupport } from './character/model-adapters/adapter';
+import { adapterForModel } from './character/model-adapters/mpfb-test-female';
+import type { ModelAdapter } from './character/model-adapters/adapter';
+import type { MorphSurface } from './character/model-adapters/surface';
+import { renderDebugPanel } from './character/controls/debug-panel';
+import { renderCategoryPanel, syncSculptInputs } from './character/controls/panel';
+import { controlsForCategory, type SculptAvailability } from './character/controls/sections';
+import {
+  canRedo,
+  canUndo,
+  commitName,
+  commitPreview,
+  createEditorState,
+  previewSculpt,
+  redo,
+  replaceSculptValues,
+  resetCategory,
+  resetCharacter,
+  resetParameter,
+  selectCategory,
+  undo,
+  type EditorState,
+} from './character/state/editor-state';
+import {
+  EDITOR_CATEGORIES,
+  SCULPT_PARAMETER_IDS,
+  type EditorCategory,
+  type SculptParameterId,
+} from './character/specification/parameters';
+import type { CharacterSpecification } from './character/specification/document';
 import { mountCharacterViewer, type ViewerHandle } from './rendering/character-viewer';
-import { MORPH_TEST_TARGETS, type LoadedCharacter } from './rendering/model-loader';
 import './style.css';
-
-const CATEGORY_LABELS: Record<AssetCategory, string> = {
-  chin: 'Chin',
-  'eye-shape': 'Eye shape',
-  eyebrow: 'Eyebrows',
-  'nose-tip': 'Nose tip',
-  'skin-undertone': 'Skin undertone',
-  'skin-detail': 'Skin detail',
-  hairstyle: 'Hairstyle',
-  makeup: 'Makeup',
-  outfit: 'Outfit',
-  top: 'Top',
-  bottom: 'Bottom',
-  footwear: 'Footwear',
-  accessory: 'Accessory',
-};
 
 const root = document.querySelector('#app');
 if (!root) throw new Error('Missing #app');
 
 const checked = validatePlayerAppearance(DEFAULT_PLAYER_APPEARANCE);
-const connected = ASSET_CATALOGUE.filter((asset) => asset.model === 'connected').length;
+let state: EditorState = createEditorState();
+let adapter: ModelAdapter = adapterForModel('mpfb-test-female');
+let surface: MorphSurface | null = null;
+let viewer: ViewerHandle | null = null;
+let loaded = false;
+let loadError: string | null = null;
+let currentView: 'body' | 'front' | 'face' | 'side' | 'rear' | null = null;
+let gestureBefore: CharacterSpecification | null = null;
+let morphNames: string[] = [];
 
-const shell = document.createElement('div');
-shell.className = 'shell';
+const app = document.createElement('div');
+app.className = 'app';
 
-const header = document.createElement('header');
+const topbar = document.createElement('header');
+topbar.className = 'topbar';
+const brand = document.createElement('div');
+brand.className = 'brand';
 const title = document.createElement('h1');
 title.textContent = 'Character Creation';
-const status = document.createElement('p');
-status.className = 'status';
-status.textContent = checked.ok
-  ? 'Loading character'
-  : `Default appearance failed validation. ${checked.reason}`;
-header.append(title, status);
+const modelStatus = document.createElement('p');
+modelStatus.className = 'model-status';
+modelStatus.textContent = checked.ok ? 'Loading character' : 'Appearance record invalid';
+brand.append(title, modelStatus);
 
-const stage = document.createElement('div');
-stage.className = 'stage';
+const nameField = document.createElement('label');
+nameField.className = 'name-field';
+const nameCaption = document.createElement('span');
+nameCaption.textContent = 'Character';
+const nameInput = document.createElement('input');
+nameInput.type = 'text';
+nameInput.maxLength = 80;
+nameInput.value = state.specification.name;
+nameInput.setAttribute('aria-label', 'Character name');
+nameField.append(nameCaption, nameInput);
+
+const actions = document.createElement('div');
+actions.className = 'top-actions';
+const newButton = actionButton('New', true, 'Not built yet');
+const saveButton = actionButton('Save', true, 'Not built yet');
+const undoButton = actionButton('Undo', true);
+const redoButton = actionButton('Redo', true);
+const debugButton = actionButton('Debug', true);
+actions.append(newButton, saveButton, undoButton, redoButton, debugButton);
+topbar.append(brand, nameField, actions);
+
+const workspace = document.createElement('div');
+workspace.className = 'workspace';
+
+const nav = document.createElement('nav');
+nav.className = 'nav';
+nav.setAttribute('aria-label', 'Character categories');
+const categoryButtons = new Map<EditorCategory, HTMLButtonElement>();
+for (const category of EDITOR_CATEGORIES) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = category.label;
+  button.addEventListener('click', () => chooseCategory(category.id));
+  categoryButtons.set(category.id, button);
+  nav.append(button);
+}
 
 const viewport = document.createElement('section');
 viewport.className = 'viewport';
@@ -49,151 +104,239 @@ viewport.setAttribute('aria-label', 'Character viewport');
 const canvas = document.createElement('canvas');
 const overlay = document.createElement('p');
 overlay.className = 'overlay';
-overlay.textContent = 'Loading the character…';
+overlay.textContent = checked.ok ? 'Loading the character…' : 'The default appearance must validate before the model is shown.';
+if (!checked.ok) overlay.classList.add('error');
+const dock = document.createElement('div');
+dock.className = 'dock';
 const hint = document.createElement('p');
 hint.className = 'hint';
 hint.textContent = 'Drag to rotate · Scroll to zoom · Right-drag to pan';
-viewport.append(canvas, overlay, hint);
-
-const panel = document.createElement('aside');
-panel.className = 'panel';
-
-const controls = document.createElement('div');
-controls.className = 'controls';
-const resetButton = document.createElement('button');
-resetButton.type = 'button';
-resetButton.textContent = 'Full body';
-const faceButton = document.createElement('button');
-faceButton.type = 'button';
-faceButton.textContent = 'Face';
-resetButton.disabled = true;
-faceButton.disabled = true;
-controls.append(resetButton, faceButton);
-
-const facts = document.createElement('dl');
-facts.className = 'facts';
-const morphHost = document.createElement('div');
-
-const appearance = document.createElement('section');
-const appearanceTitle = document.createElement('h2');
-appearanceTitle.textContent = 'Appearance data';
-const appearanceCopy = document.createElement('p');
-appearanceCopy.textContent = checked.ok
-  ? `The default appearance record is valid and kept separate from the mesh. ${ASSET_CATALOGUE.length} catalogue options are listed. ${connected} of them are connected to a 3D asset. Hair, clothing, makeup, and face sliders do not change this model.`
-  : 'The viewer is waiting because the default appearance record is invalid.';
-appearance.append(appearanceTitle, appearanceCopy);
-
-const catalogue = document.createElement('details');
-const catalogueSummary = document.createElement('summary');
-catalogueSummary.textContent = 'Catalogue options';
-catalogue.append(catalogueSummary);
-for (const category of Object.keys(CATEGORY_LABELS) as AssetCategory[]) {
-  const heading = document.createElement('h3');
-  heading.textContent = CATEGORY_LABELS[category];
-  const list = document.createElement('ul');
-  for (const asset of ASSET_CATALOGUE.filter((entry) => entry.category === category)) {
-    const item = document.createElement('li');
-    item.textContent = `${asset.name} — ${asset.model === 'connected' ? '3D asset connected' : 'listed, no 3D asset'}`;
-    list.append(item);
-  }
-  catalogue.append(heading, list);
-}
-
-panel.append(controls, facts, morphHost, appearance, catalogue);
-stage.append(viewport, panel);
-shell.append(header, stage);
-root.append(shell);
-
-function addFact(label: string, value: string): void {
-  const term = document.createElement('dt');
-  term.textContent = label;
-  const detail = document.createElement('dd');
-  detail.textContent = value;
-  facts.append(term, detail);
-}
-
-function showLoaded(character: LoadedCharacter): void {
-  overlay.hidden = true;
-  status.textContent = character.usedFallback ? `${character.modelLabel} · fallback` : character.modelLabel;
-  resetButton.disabled = false;
-  faceButton.disabled = false;
-  facts.replaceChildren();
-  addFact('Model', character.modelLabel);
-  addFact('Triangles', Math.round(character.triangles).toLocaleString('en'));
-  addFact('Skeleton', character.hasSkeleton ? `${character.boneCount} bones` : 'None on this mesh');
-  addFact('Skin weights', character.hasSkeleton ? `${character.weightedMeshes} of ${character.skinnedMeshes} meshes` : 'None');
-  addFact('Morph targets', character.morphTargets > 0 ? String(character.morphTargets) : 'None on this mesh');
-  addFact('Textures', `${character.textureCount} · ${(character.textureBytes / (1024 * 1024)).toFixed(1)} MB`);
-  addFact('Implemented', 'View the test character and drive its real morph targets');
-  addFact('Planned', 'Face, body, hair, makeup, and clothing controls');
-  mountMorphTest(character);
-}
-
-function mountMorphTest(character: LoadedCharacter): void {
-  morphHost.replaceChildren();
-  const present = MORPH_TEST_TARGETS.filter((name) => character.morphNames.includes(name));
-  if (present.length === 0) return;
-
-  const details = document.createElement('details');
-  details.className = 'morph-test';
-  details.open = true;
-  const summary = document.createElement('summary');
-  summary.textContent = 'Developer morph test';
-  const reset = document.createElement('button');
-  reset.type = 'button';
-  reset.textContent = 'Reset morphs';
-  const rows: { value: HTMLElement; slider: HTMLInputElement }[] = [];
-  reset.addEventListener('click', () => {
-    viewer?.resetMorphs();
-    for (const row of rows) {
-      row.slider.value = '0';
-      row.value.textContent = '0.00';
-    }
+const viewbar = document.createElement('div');
+viewbar.className = 'viewbar';
+const viewButtons: { id: 'body' | 'front' | 'face' | 'side' | 'rear'; label: string; run: () => void }[] = [
+  { id: 'body', label: 'Full body', run: () => viewer?.showBody() },
+  { id: 'face', label: 'Face', run: () => viewer?.showFace() },
+  { id: 'front', label: 'Front', run: () => viewer?.showFront() },
+  { id: 'side', label: 'Side', run: () => viewer?.showSide() },
+  { id: 'rear', label: 'Rear', run: () => viewer?.showRear() },
+];
+const viewButtonElements: HTMLButtonElement[] = [];
+for (const view of viewButtons) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = view.label;
+  button.disabled = true;
+  button.dataset.view = view.id;
+  button.addEventListener('click', () => {
+    view.run();
+    currentView = view.id;
+    paintViews();
   });
-  details.append(summary, reset);
-
-  for (const name of present) {
-    const row = document.createElement('label');
-    row.className = 'morph';
-    const title = document.createElement('span');
-    title.className = 'morph-name';
-    title.textContent = name;
-    const value = document.createElement('span');
-    const initial = viewer?.readMorph(name) ?? 0;
-    value.textContent = initial.toFixed(2);
-    const slider = document.createElement('input');
-    slider.type = 'range';
-    slider.min = '0';
-    slider.max = '1';
-    slider.step = '0.01';
-    slider.value = String(initial);
-    slider.setAttribute('aria-label', name);
-    slider.addEventListener('input', () => {
-      const next = Number(slider.value);
-      viewer?.setMorph(name, next);
-      value.textContent = next.toFixed(2);
-    });
-    row.append(title, value, slider);
-    details.append(row);
-    rows.push({ value, slider });
-  }
-  morphHost.append(details);
+  viewButtonElements.push(button);
+  viewbar.append(button);
 }
+const resetView = document.createElement('button');
+resetView.type = 'button';
+resetView.textContent = 'Reset';
+resetView.disabled = true;
+resetView.addEventListener('click', () => {
+  viewer?.resetCamera();
+  currentView = 'body';
+  paintViews();
+});
+viewbar.append(resetView);
+dock.append(hint, viewbar);
+viewport.append(canvas, overlay, dock);
 
-function showError(message: string): void {
-  overlay.textContent = message;
-  overlay.classList.add('error');
-  status.textContent = 'Character model failed to load';
-}
+const inspector = document.createElement('aside');
+inspector.className = 'inspector';
+inspector.setAttribute('aria-label', 'Customisation');
 
-let viewer: ViewerHandle | null = null;
+workspace.append(nav, viewport, inspector);
+app.append(topbar, workspace);
+
+const debugDialog = document.createElement('dialog');
+debugDialog.className = 'debug';
+const debugBar = document.createElement('div');
+debugBar.className = 'debug-bar';
+const closeDebug = document.createElement('button');
+closeDebug.type = 'button';
+closeDebug.textContent = 'Close';
+closeDebug.addEventListener('click', () => debugDialog.close());
+debugBar.append(closeDebug);
+const debugRoot = document.createElement('div');
+debugDialog.append(debugBar, debugRoot);
+
+root.append(app, debugDialog);
+paint();
+
+nameInput.addEventListener('change', () => {
+  state = commitName(state, nameInput.value);
+  nameInput.value = state.specification.name;
+  paintHistory();
+});
+
+undoButton.addEventListener('click', () => applyHistory(undo(state)));
+redoButton.addEventListener('click', () => applyHistory(redo(state)));
+debugButton.addEventListener('click', openDebug);
+
+window.addEventListener('keydown', (event) => {
+  if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'z') return;
+  if (event.target instanceof HTMLInputElement && event.target.type === 'text') return;
+  event.preventDefault();
+  applyHistory(event.shiftKey ? redo(state) : undo(state));
+});
+
 if (checked.ok) {
-  viewer = mountCharacterViewer(viewport, canvas, showLoaded, showError);
-  resetButton.addEventListener('click', () => viewer?.showBody());
-  faceButton.addEventListener('click', () => viewer?.showFace());
-} else {
-  overlay.textContent = 'The default appearance must validate before the model is shown.';
-  overlay.classList.add('error');
+  viewer = mountCharacterViewer(viewport, canvas, (character) => {
+    loaded = true;
+    overlay.hidden = true;
+    adapter = adapterForModel(character.modelId);
+    surface = {
+      has: (name) => viewer?.hasMorph(name) ?? false,
+      get: (name) => viewer?.readMorph(name) ?? 0,
+      set: (name, value) => viewer?.setMorph(name, value),
+    };
+    morphNames = character.morphNames;
+    adapter.applyAll(surface, state.specification);
+    modelStatus.textContent = character.usedFallback ? `${character.modelLabel} · fallback` : character.modelLabel;
+    for (const button of viewButtonElements) button.disabled = false;
+    resetView.disabled = false;
+    debugButton.disabled = false;
+    currentView = 'body';
+    paint();
+  }, (message) => {
+    loadError = message;
+    overlay.textContent = message;
+    overlay.classList.add('error');
+    modelStatus.textContent = 'Character model failed to load';
+    paint();
+  }, () => {
+    currentView = null;
+    paintViews();
+  });
 }
 
 window.addEventListener('pagehide', () => viewer?.dispose());
+
+function actionButton(label: string, disabled: boolean, title?: string): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = label;
+  button.disabled = disabled;
+  if (title) button.title = title;
+  return button;
+}
+
+function availability(): SculptAvailability {
+  return {
+    available(id) {
+      if (!loaded || !surface) return false;
+      return describeSupport(adapter, surface, id).available;
+    },
+    reason(id) {
+      if (loadError) return loadError;
+      if (!checked.ok) return 'The model was not loaded because the default appearance record is invalid.';
+      if (!surface) return 'The character is still loading.';
+      return describeSupport(adapter, surface, id).reason;
+    },
+  };
+}
+
+function paint(): void {
+  paintNav();
+  paintPanel();
+  paintHistory();
+  paintViews();
+}
+
+function paintNav(): void {
+  for (const [id, button] of categoryButtons) {
+    const selected = id === state.category;
+    button.setAttribute('aria-pressed', selected ? 'true' : 'false');
+  }
+}
+
+function paintPanel(): void {
+  renderCategoryPanel(inspector, controlsForCategory(state.category, availability()), state.specification.sculpt, {
+    onBegin: () => {
+      if (!gestureBefore) gestureBefore = state.specification;
+    },
+    onInput: (id, value) => {
+      state = previewSculpt(state, id, value);
+      if (surface) adapter.applyParameter(surface, id, state.specification.sculpt[id]);
+    },
+    onCommit: () => {
+      if (gestureBefore) state = commitPreview(state, gestureBefore);
+      gestureBefore = null;
+      paintHistory();
+    },
+    onResetParameter: (id) => {
+      gestureBefore = null;
+      state = resetParameter(state, id);
+      if (surface) adapter.applyParameter(surface, id, state.specification.sculpt[id]);
+      paint();
+    },
+    onResetCategory: () => {
+      gestureBefore = null;
+      state = resetCategory(state, state.category);
+      if (surface) adapter.applyAll(surface, state.specification);
+      paint();
+    },
+    onResetCharacter: () => {
+      gestureBefore = null;
+      state = resetCharacter(state);
+      if (surface) adapter.applyNeutral(surface, state.specification);
+      paint();
+    },
+  });
+}
+
+function paintHistory(): void {
+  undoButton.disabled = !canUndo(state);
+  redoButton.disabled = !canRedo(state);
+  if (document.activeElement !== nameInput) nameInput.value = state.specification.name;
+}
+
+function paintViews(): void {
+  for (const button of viewButtonElements) {
+    button.setAttribute('aria-pressed', button.dataset.view === currentView ? 'true' : 'false');
+  }
+}
+
+function chooseCategory(category: EditorCategory): void {
+  if (gestureBefore) state = commitPreview(state, gestureBefore);
+  gestureBefore = null;
+  state = selectCategory(state, category);
+  paint();
+}
+
+function applyHistory(next: EditorState): void {
+  if (next === state) return;
+  gestureBefore = null;
+  state = next;
+  if (surface) adapter.applyAll(surface, state.specification);
+  paint();
+}
+
+function openDebug(): void {
+  renderDebugPanel(debugRoot, morphNames, (name) => viewer?.readMorph(name) ?? 0, (name, value) => {
+    viewer?.setMorph(name, value);
+    pullSculptFromMesh();
+  }, () => {
+    viewer?.resetMorphs();
+    pullSculptFromMesh();
+  });
+  if (!debugDialog.open) debugDialog.show();
+}
+
+function pullSculptFromMesh(): void {
+  if (!surface) return;
+  const values: Partial<Record<SculptParameterId, number>> = {};
+  for (const id of SCULPT_PARAMETER_IDS) {
+    const value = adapter.readParameter(surface, id);
+    if (value !== null) values[id] = value;
+  }
+  state = replaceSculptValues(state, values);
+  syncSculptInputs(inspector, state.specification.sculpt);
+}

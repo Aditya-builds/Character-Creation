@@ -1,0 +1,261 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { after, before, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { createServer } from 'vite';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+let server;
+let documentModel;
+let parameters;
+let editorState;
+let pairs;
+let adapters;
+let support;
+let sections;
+
+before(async () => {
+  server = await createServer({
+    server: { middlewareMode: true, hmr: false },
+    appType: 'custom',
+    logLevel: 'error',
+  });
+  documentModel = await server.ssrLoadModule('/src/character/specification/document.ts');
+  parameters = await server.ssrLoadModule('/src/character/specification/parameters.ts');
+  editorState = await server.ssrLoadModule('/src/character/state/editor-state.ts');
+  pairs = await server.ssrLoadModule('/src/character/model-adapters/pairs.ts');
+  adapters = await server.ssrLoadModule('/src/character/model-adapters/mpfb-test-female.ts');
+  support = await server.ssrLoadModule('/src/character/model-adapters/adapter.ts');
+  sections = await server.ssrLoadModule('/src/character/controls/sections.ts');
+});
+
+after(async () => {
+  await server?.close();
+});
+
+function morphNames(relativePath) {
+  const buf = readFileSync(path.join(root, relativePath));
+  const length = buf.readUInt32LE(12);
+  const json = JSON.parse(buf.subarray(20, 20 + length).toString('utf8'));
+  const names = [];
+  for (const mesh of json.meshes ?? []) {
+    const targets = mesh.extras?.targetNames ?? mesh.primitives?.[0]?.extras?.targetNames;
+    if (Array.isArray(targets)) names.push(...targets);
+  }
+  return names;
+}
+
+function surfaceFrom(names, initial = 0) {
+  const values = new Map(names.map((name) => [name, initial]));
+  return {
+    has(name) {
+      return values.has(name);
+    },
+    get(name) {
+      return values.get(name) ?? 0;
+    },
+    set(name, value) {
+      if (values.has(name)) values.set(name, value);
+    },
+    values,
+  };
+}
+
+function weights(surface, names) {
+  return names.map((name) => surface.get(name));
+}
+
+test('the default specification is valid neutral data without morph names', () => {
+  const specification = documentModel.createDefaultSpecification();
+  const result = documentModel.validateCharacterSpecification(specification);
+  assert.equal(result.ok, true);
+  assert.equal(result.specification.version, 1);
+  assert.equal(result.specification.name, 'New character');
+  assert.notEqual(result.specification, specification);
+  for (const id of parameters.SCULPT_PARAMETER_IDS) {
+    assert.equal(result.specification.sculpt[id], 0.5);
+  }
+  const json = JSON.stringify(result.specification);
+  assert.equal(json.includes('nose-'), false);
+  assert.equal(json.includes('measure-'), false);
+  assert.equal(json.includes('forehead-nubian'), false);
+});
+
+test('specification validation rejects malformed documents', () => {
+  const specification = documentModel.createDefaultSpecification();
+  assert.equal(documentModel.validateCharacterSpecification(null).ok, false);
+  assert.equal(documentModel.validateCharacterSpecification({ ...specification, extra: 1 }).ok, false);
+  assert.equal(documentModel.validateCharacterSpecification({ ...specification, version: 2 }).ok, false);
+  assert.equal(documentModel.validateCharacterSpecification({ ...specification, name: '   ' }).ok, false);
+
+  const missing = documentModel.cloneSpecification(specification);
+  delete missing.sculpt.noseWidth;
+  assert.equal(documentModel.validateCharacterSpecification(missing).ok, false);
+
+  const unknown = documentModel.cloneSpecification(specification);
+  unknown.sculpt['nose-scale-vert-incr'] = 1;
+  assert.equal(documentModel.validateCharacterSpecification(unknown).ok, false);
+
+  const nan = documentModel.cloneSpecification(specification);
+  nan.sculpt.chinWidth = Number.NaN;
+  assert.equal(documentModel.validateCharacterSpecification(nan).ok, false);
+
+  const high = documentModel.cloneSpecification(specification);
+  high.sculpt.shoulderWidth = 1.2;
+  assert.equal(documentModel.validateCharacterSpecification(high).ok, false);
+});
+
+test('sculpt updates clamp into the supported range', () => {
+  const specification = documentModel.createDefaultSpecification();
+  assert.equal(documentModel.withSculpt(specification, 'waistWidth', 2).sculpt.waistWidth, 1);
+  assert.equal(documentModel.withSculpt(specification, 'waistWidth', -1).sculpt.waistWidth, 0);
+  assert.equal(specification.sculpt.waistWidth, 0.5);
+});
+
+test('paired morphs use only one side at a time', () => {
+  assert.deepEqual(pairs.pairWeights(0.5), { decrease: 0, increase: 0 });
+  assert.deepEqual(pairs.pairWeights(1), { decrease: 0, increase: 1 });
+  assert.deepEqual(pairs.pairWeights(0), { decrease: 1, increase: 0 });
+  assert.deepEqual(pairs.pairWeights(0.75), { decrease: 0, increase: 0.5 });
+  assert.deepEqual(pairs.pairWeights(0.25), { decrease: 0.5, increase: 0 });
+  assert.equal(pairs.valueFromPair(0, 1), 1);
+  assert.equal(pairs.valueFromPair(1, 0), 0);
+  assert.equal(pairs.valueFromPair(0.4, 0.4), 0.5);
+});
+
+test('the MPFB adapter maps sculpt ids onto exported morph targets', () => {
+  const adapter = adapters.mpfbTestFemaleAdapter;
+  const exported = new Set(morphNames('assets/models/mpfb-test-female.glb'));
+  const mapped = adapter.targetNames();
+  assert.ok(mapped.length > 0);
+  for (const name of mapped) assert.ok(exported.has(name), name);
+
+  const unmapped = [...exported].filter((name) => !mapped.includes(name)).sort();
+  assert.deepEqual(unmapped, [
+    '$md-$ca-$fe-$yn',
+    '$md-universal-$fe-$yn-$av$mu-$av$wg',
+    'torso-scale-horiz-decr',
+    'torso-scale-horiz-incr',
+  ]);
+
+  assert.deepEqual(adapter.mapping('noseWidth'), {
+    decrease: ['nose-nostrils-width-decr'],
+    increase: ['nose-nostrils-width-incr'],
+  });
+  assert.deepEqual(adapter.mapping('eyeSpacing'), {
+    decrease: ['l-eye-trans-in', 'r-eye-trans-in'],
+    increase: ['l-eye-trans-out', 'r-eye-trans-out'],
+  });
+  assert.deepEqual(adapter.mapping('forehead'), {
+    decrease: ['forehead-nubian-decr'],
+    increase: ['forehead-nubian-incr'],
+  });
+  assert.deepEqual(morphNames('assets/models/base-human.glb'), []);
+  assert.equal(adapters.adapterForModel('base-human').mapping('noseWidth'), null);
+  assert.equal(support.describeSupport(adapters.adapterForModel('base-human'), null, 'chinWidth').available, false);
+});
+
+test('applying a sculpt value writes the pair and leaves the other side and macros alone', () => {
+  const adapter = adapters.mpfbTestFemaleAdapter;
+  const names = [...adapter.targetNames(), '$md-$ca-$fe-$yn'];
+  const surface = surfaceFrom(names);
+  surface.set('$md-$ca-$fe-$yn', 0.99);
+
+  const raised = adapter.applyParameter(surface, 'noseWidth', 1);
+  assert.equal(raised.applied, true);
+  assert.deepEqual(weights(surface, ['nose-nostrils-width-decr', 'nose-nostrils-width-incr']), [0, 1]);
+
+  const lowered = adapter.applyParameter(surface, 'eyeHeight', 0);
+  assert.equal(lowered.applied, true);
+  assert.deepEqual(weights(surface, ['l-eye-height1-decr', 'r-eye-height1-decr', 'l-eye-height1-incr', 'r-eye-height1-incr']), [1, 1, 0, 0]);
+
+  adapter.applyParameter(surface, 'cheekbones', 0.5);
+  assert.deepEqual(weights(surface, ['l-cheek-bones-decr', 'r-cheek-bones-decr', 'l-cheek-bones-incr', 'r-cheek-bones-incr']), [0, 0, 0, 0]);
+  assert.equal(surface.get('$md-$ca-$fe-$yn'), 0.99);
+  assert.equal(adapter.readParameter(surface, 'noseWidth'), 1);
+});
+
+test('a missing morph target marks the control unavailable and writes nothing', () => {
+  const adapter = adapters.mpfbTestFemaleAdapter;
+  const names = adapter.targetNames().filter((name) => name !== 'r-eye-trans-out');
+  const surface = surfaceFrom(names, 0.2);
+  const result = adapter.applyParameter(surface, 'eyeSpacing', 1);
+  assert.equal(result.applied, false);
+  assert.match(result.reason, /does not include/);
+  assert.equal(surface.get('l-eye-trans-out'), 0.2);
+  assert.equal(surface.get('l-eye-trans-in'), 0.2);
+  assert.equal(adapter.readParameter(surface, 'eyeSpacing'), null);
+});
+
+test('reset operations restore neutral sculpt values without renaming the character', () => {
+  let state = editorState.createEditorState();
+  state = editorState.commitName(state, 'Ada');
+  state = editorState.previewSculpt(state, 'chinWidth', 1);
+  state = editorState.commitPreview(state, editorState.createEditorState().specification);
+  state = editorState.previewSculpt(state, 'shoulderWidth', 0);
+  state = editorState.commitPreview(state, { ...state.specification, sculpt: { ...state.specification.sculpt, shoulderWidth: 0.5 } });
+
+  state = editorState.resetParameter(state, 'chinWidth');
+  assert.equal(state.specification.sculpt.chinWidth, 0.5);
+  assert.equal(state.specification.sculpt.shoulderWidth, 0);
+
+  state = editorState.resetCategory(state, 'body');
+  assert.equal(state.specification.sculpt.shoulderWidth, 0.5);
+  assert.equal(state.specification.name, 'Ada');
+
+  state = editorState.previewSculpt(state, 'noseLength', 1);
+  state = editorState.commitPreview(state, { ...state.specification, sculpt: { ...state.specification.sculpt, noseLength: 0.5 } });
+  state = editorState.resetCharacter(state);
+  assert.equal(state.specification.name, 'Ada');
+  for (const id of parameters.SCULPT_PARAMETER_IDS) assert.equal(state.specification.sculpt[id], 0.5);
+
+  const undone = editorState.undo(state);
+  assert.equal(undone.specification.sculpt.noseLength, 1);
+  const redone = editorState.redo(undone);
+  assert.equal(redone.specification.sculpt.noseLength, 0.5);
+  assert.equal(editorState.canUndo(redone), true);
+  assert.equal(editorState.canRedo(redone), false);
+});
+
+test('undo restores the specification from before a committed sculpt change', () => {
+  let state = editorState.createEditorState();
+  const before = state.specification;
+  state = editorState.previewSculpt(state, 'waistWidth', 0.8);
+  assert.equal(editorState.canUndo(state), false);
+  state = editorState.commitPreview(state, before);
+  assert.equal(state.specification.sculpt.waistWidth, 0.8);
+  state = editorState.undo(state);
+  assert.equal(state.specification.sculpt.waistWidth, 0.5);
+  state = editorState.redo(state);
+  assert.equal(state.specification.sculpt.waistWidth, 0.8);
+});
+
+test('unsupported catalogue controls stay disconnected', () => {
+  const adapter = adapters.mpfbTestFemaleAdapter;
+  const names = new Set(adapter.targetNames());
+  const surface = surfaceFrom([...names]);
+  const availability = {
+    available(id) {
+      return support.describeSupport(adapter, surface, id).available;
+    },
+    reason(id) {
+      return support.describeSupport(adapter, surface, id).reason;
+    },
+  };
+  const face = sections.controlsForCategory('face', availability);
+  const sliders = face.sections.flatMap((section) => section.controls).filter((control) => control.kind === 'slider');
+  assert.equal(sliders.find((control) => control.id === 'noseWidth').available, true);
+  assert.equal(sliders.some((control) => control.id === 'faceWidth'), false);
+  const unavailable = face.sections.flatMap((section) => section.controls).filter((control) => control.kind !== 'slider');
+  assert.ok(unavailable.some((control) => control.label === 'Jaw width'));
+  assert.ok(unavailable.every((control) => control.connected === false));
+
+  const clothing = sections.controlsForCategory('clothing', availability);
+  const assets = clothing.sections.flatMap((section) => section.controls).flatMap((control) => control.assets ?? []);
+  assert.ok(assets.length > 0);
+  assert.ok(clothing.sections.every((section) => section.controls.every((control) => control.connected !== true)));
+  const joined = JSON.stringify(clothing);
+  assert.equal(joined.includes('3D asset connected'), false);
+});

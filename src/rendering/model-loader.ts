@@ -310,6 +310,13 @@ export function resetMorphInfluences(root: Object3D): void {
   }
 }
 
+export function hasMorphTarget(root: Object3D, name: string): boolean {
+  for (const mesh of meshesOf(root)) {
+    if (mesh.morphTargetDictionary && Object.hasOwn(mesh.morphTargetDictionary, name)) return true;
+  }
+  return false;
+}
+
 export function readMorphInfluence(root: Object3D, name: string): number {
   for (const mesh of meshesOf(root)) {
     const index = mesh.morphTargetDictionary?.[name];
