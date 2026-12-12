@@ -1,4 +1,4 @@
-export { DEFAULT_PLAYER_APPEARANCE } from './defaults';
+export { ASSET_CATALOGUE } from './catalogue';
 export {
   ACCESSORY_IDS,
   BOTTOMS,
@@ -8,38 +8,47 @@ export {
   FOOTWEAR,
   HAIRSTYLES,
   MAKEUP_PRESETS,
-  MAX_ACCESSORIES,
   NOSE_TIP_SHAPES,
   OUTFITS,
-  PROPORTION,
   SKIN_DETAILS,
   SKIN_UNDERTONES,
   TOPS,
-} from './types';
+} from './catalogue';
 export type {
   AccessoryId,
-  BodyAppearance,
+  AssetAvailability,
+  AssetCategory,
+  AssetDefinition,
   BottomId,
   ChinShape,
-  ClothingAppearance,
-  EyeAppearance,
   EyeShape,
   EyebrowShape,
-  FaceAppearance,
   FootwearId,
-  HairAppearance,
   HairstyleId,
-  MakeupAppearance,
   MakeupPreset,
-  MouthAppearance,
-  NoseAppearance,
   NoseTipShape,
   OutfitId,
-  PlayerAppearance,
-  SkinAppearance,
   SkinDetailPreset,
   SkinUndertone,
   TopId,
+} from './catalogue';
+export { DEFAULT_PLAYER_APPEARANCE } from './defaults';
+export { NORMALISED_BODY, PROPORTION, SLIDER_CONTROLS, sliderByPath } from './metadata';
+export type { SliderControl, SliderMetadataCoversAppearance, SliderPath } from './metadata';
+export { APPEARANCE_SCHEMA_VERSION, migrateAppearance, validateAppearanceDocument } from './schema';
+export type { AppearanceDocument, AppearanceDocumentResult } from './schema';
+export { MAX_ACCESSORIES } from './types';
+export type {
+  BodyAppearance,
+  ClothingAppearance,
+  EyeAppearance,
+  FaceAppearance,
+  HairAppearance,
+  MakeupAppearance,
+  MouthAppearance,
+  NoseAppearance,
+  PlayerAppearance,
+  SkinAppearance,
 } from './types';
 export { validatePlayerAppearance } from './validate';
 export type { AppearanceValidation } from './validate';

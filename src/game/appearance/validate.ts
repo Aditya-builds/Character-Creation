@@ -7,14 +7,16 @@ import {
   FOOTWEAR,
   HAIRSTYLES,
   MAKEUP_PRESETS,
-  MAX_ACCESSORIES,
   NOSE_TIP_SHAPES,
   OUTFITS,
-  PROPORTION,
   SKIN_DETAILS,
   SKIN_UNDERTONES,
   TOPS,
   type AccessoryId,
+} from './catalogue';
+import { sliderByPath, type SliderPath } from './metadata';
+import {
+  MAX_ACCESSORIES,
   type BodyAppearance,
   type ClothingAppearance,
   type EyeAppearance,
@@ -29,27 +31,60 @@ import {
 
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
+const APPEARANCE_KEYS = ['face', 'eyes', 'nose', 'mouth', 'skin', 'body', 'hair', 'makeup', 'clothing'] as const;
+const FACE_KEYS = ['faceWidth', 'faceLength', 'jawWidth', 'chinShape', 'cheekboneDefinition', 'foreheadProportion'] as const;
+const EYE_KEYS = ['eyeShape', 'eyeSize', 'eyeSpacing', 'eyeColor', 'eyebrowShape', 'eyebrowColor'] as const;
+const NOSE_KEYS = ['noseWidth', 'noseLength', 'noseBridge', 'noseTipShape'] as const;
+const MOUTH_KEYS = ['lipFullness', 'upperLipProportion', 'lowerLipProportion', 'mouthWidth', 'lipColor'] as const;
+const SKIN_KEYS = ['skinTone', 'skinUndertone', 'skinDetailPreset'] as const;
+const BODY_KEYS = ['height', 'shoulderWidth', 'waistProportion', 'hipProportion', 'armProportion', 'legProportion'] as const;
+const HAIR_KEYS = ['hairstyle', 'hairColor', 'hairHighlightColor'] as const;
+const MAKEUP_KEYS = [
+  'makeupPreset',
+  'foundationIntensity',
+  'blushIntensity',
+  'eyeshadowColor',
+  'eyelinerIntensity',
+  'mascaraIntensity',
+  'lipstickColor',
+] as const;
+const CLOTHING_KEYS = ['outfit', 'top', 'bottom', 'footwear', 'accessories'] as const;
+
 export type AppearanceValidation =
   | { ok: true; appearance: PlayerAppearance }
   | { ok: false; reason: string };
 
 type Parsed<T> = { ok: true; value: T } | { ok: false; reason: string };
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value) as object | null;
+  return proto === Object.prototype || proto === null;
 }
 
 function readRecord(value: unknown, label: string): Parsed<Record<string, unknown>> {
-  if (!isRecord(value)) return { ok: false, reason: `${label} is missing or malformed.` };
+  if (!isPlainRecord(value)) return { ok: false, reason: `${label} is missing or malformed.` };
   return { ok: true, value };
 }
 
-function readUnit(value: unknown, label: string): Parsed<number> {
-  if (typeof value !== 'number' || !Number.isFinite(value)) {
-    return { ok: false, reason: `${label} must be a finite number.` };
+function exactKeys(record: Record<string, unknown>, keys: readonly string[], label: string): Parsed<true> {
+  const own = Object.getOwnPropertyNames(record);
+  for (const key of own) {
+    if (!keys.includes(key)) return { ok: false, reason: `${label} has an unexpected property "${key}".` };
   }
-  if (value < PROPORTION.min || value > PROPORTION.max) {
-    return { ok: false, reason: `${label} must be between ${PROPORTION.min} and ${PROPORTION.max}.` };
+  for (const key of keys) {
+    if (!Object.hasOwn(record, key)) return { ok: false, reason: `${label} is missing ${key}.` };
+  }
+  return { ok: true, value: true };
+}
+
+function readSlider(value: unknown, path: SliderPath): Parsed<number> {
+  const control = sliderByPath(path);
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return { ok: false, reason: `${control.label} must be a finite number.` };
+  }
+  if (value < control.min || value > control.max) {
+    return { ok: false, reason: `${control.label} must be between ${control.min} and ${control.max}.` };
   }
   return { ok: true, value };
 }
@@ -71,17 +106,19 @@ function readId<T extends string>(value: unknown, allowed: readonly T[], label: 
 function readFace(value: unknown): Parsed<FaceAppearance> {
   const record = readRecord(value, 'Face');
   if (!record.ok) return record;
-  const faceWidth = readUnit(record.value.faceWidth, 'Face width');
+  const keys = exactKeys(record.value, FACE_KEYS, 'Face');
+  if (!keys.ok) return keys;
+  const faceWidth = readSlider(record.value.faceWidth, 'face.faceWidth');
   if (!faceWidth.ok) return faceWidth;
-  const faceLength = readUnit(record.value.faceLength, 'Face length');
+  const faceLength = readSlider(record.value.faceLength, 'face.faceLength');
   if (!faceLength.ok) return faceLength;
-  const jawWidth = readUnit(record.value.jawWidth, 'Jaw width');
+  const jawWidth = readSlider(record.value.jawWidth, 'face.jawWidth');
   if (!jawWidth.ok) return jawWidth;
   const chinShape = readId(record.value.chinShape, CHIN_SHAPES, 'Chin shape');
   if (!chinShape.ok) return chinShape;
-  const cheekboneDefinition = readUnit(record.value.cheekboneDefinition, 'Cheekbone definition');
+  const cheekboneDefinition = readSlider(record.value.cheekboneDefinition, 'face.cheekboneDefinition');
   if (!cheekboneDefinition.ok) return cheekboneDefinition;
-  const foreheadProportion = readUnit(record.value.foreheadProportion, 'Forehead proportion');
+  const foreheadProportion = readSlider(record.value.foreheadProportion, 'face.foreheadProportion');
   if (!foreheadProportion.ok) return foreheadProportion;
   return {
     ok: true,
@@ -99,11 +136,13 @@ function readFace(value: unknown): Parsed<FaceAppearance> {
 function readEyes(value: unknown): Parsed<EyeAppearance> {
   const record = readRecord(value, 'Eyes');
   if (!record.ok) return record;
+  const keys = exactKeys(record.value, EYE_KEYS, 'Eyes');
+  if (!keys.ok) return keys;
   const eyeShape = readId(record.value.eyeShape, EYE_SHAPES, 'Eye shape');
   if (!eyeShape.ok) return eyeShape;
-  const eyeSize = readUnit(record.value.eyeSize, 'Eye size');
+  const eyeSize = readSlider(record.value.eyeSize, 'eyes.eyeSize');
   if (!eyeSize.ok) return eyeSize;
-  const eyeSpacing = readUnit(record.value.eyeSpacing, 'Eye spacing');
+  const eyeSpacing = readSlider(record.value.eyeSpacing, 'eyes.eyeSpacing');
   if (!eyeSpacing.ok) return eyeSpacing;
   const eyeColor = readColor(record.value.eyeColor, 'Eye colour');
   if (!eyeColor.ok) return eyeColor;
@@ -127,11 +166,13 @@ function readEyes(value: unknown): Parsed<EyeAppearance> {
 function readNose(value: unknown): Parsed<NoseAppearance> {
   const record = readRecord(value, 'Nose');
   if (!record.ok) return record;
-  const noseWidth = readUnit(record.value.noseWidth, 'Nose width');
+  const keys = exactKeys(record.value, NOSE_KEYS, 'Nose');
+  if (!keys.ok) return keys;
+  const noseWidth = readSlider(record.value.noseWidth, 'nose.noseWidth');
   if (!noseWidth.ok) return noseWidth;
-  const noseLength = readUnit(record.value.noseLength, 'Nose length');
+  const noseLength = readSlider(record.value.noseLength, 'nose.noseLength');
   if (!noseLength.ok) return noseLength;
-  const noseBridge = readUnit(record.value.noseBridge, 'Nose bridge');
+  const noseBridge = readSlider(record.value.noseBridge, 'nose.noseBridge');
   if (!noseBridge.ok) return noseBridge;
   const noseTipShape = readId(record.value.noseTipShape, NOSE_TIP_SHAPES, 'Nose tip shape');
   if (!noseTipShape.ok) return noseTipShape;
@@ -149,13 +190,15 @@ function readNose(value: unknown): Parsed<NoseAppearance> {
 function readMouth(value: unknown): Parsed<MouthAppearance> {
   const record = readRecord(value, 'Mouth');
   if (!record.ok) return record;
-  const lipFullness = readUnit(record.value.lipFullness, 'Lip fullness');
+  const keys = exactKeys(record.value, MOUTH_KEYS, 'Mouth');
+  if (!keys.ok) return keys;
+  const lipFullness = readSlider(record.value.lipFullness, 'mouth.lipFullness');
   if (!lipFullness.ok) return lipFullness;
-  const upperLipProportion = readUnit(record.value.upperLipProportion, 'Upper lip proportion');
+  const upperLipProportion = readSlider(record.value.upperLipProportion, 'mouth.upperLipProportion');
   if (!upperLipProportion.ok) return upperLipProportion;
-  const lowerLipProportion = readUnit(record.value.lowerLipProportion, 'Lower lip proportion');
+  const lowerLipProportion = readSlider(record.value.lowerLipProportion, 'mouth.lowerLipProportion');
   if (!lowerLipProportion.ok) return lowerLipProportion;
-  const mouthWidth = readUnit(record.value.mouthWidth, 'Mouth width');
+  const mouthWidth = readSlider(record.value.mouthWidth, 'mouth.mouthWidth');
   if (!mouthWidth.ok) return mouthWidth;
   const lipColor = readColor(record.value.lipColor, 'Lip colour');
   if (!lipColor.ok) return lipColor;
@@ -174,6 +217,8 @@ function readMouth(value: unknown): Parsed<MouthAppearance> {
 function readSkin(value: unknown): Parsed<SkinAppearance> {
   const record = readRecord(value, 'Skin');
   if (!record.ok) return record;
+  const keys = exactKeys(record.value, SKIN_KEYS, 'Skin');
+  if (!keys.ok) return keys;
   const skinTone = readColor(record.value.skinTone, 'Skin tone');
   if (!skinTone.ok) return skinTone;
   const skinUndertone = readId(record.value.skinUndertone, SKIN_UNDERTONES, 'Skin undertone');
@@ -193,17 +238,19 @@ function readSkin(value: unknown): Parsed<SkinAppearance> {
 function readBody(value: unknown): Parsed<BodyAppearance> {
   const record = readRecord(value, 'Body');
   if (!record.ok) return record;
-  const height = readUnit(record.value.height, 'Height');
+  const keys = exactKeys(record.value, BODY_KEYS, 'Body');
+  if (!keys.ok) return keys;
+  const height = readSlider(record.value.height, 'body.height');
   if (!height.ok) return height;
-  const shoulderWidth = readUnit(record.value.shoulderWidth, 'Shoulder width');
+  const shoulderWidth = readSlider(record.value.shoulderWidth, 'body.shoulderWidth');
   if (!shoulderWidth.ok) return shoulderWidth;
-  const waistProportion = readUnit(record.value.waistProportion, 'Waist proportion');
+  const waistProportion = readSlider(record.value.waistProportion, 'body.waistProportion');
   if (!waistProportion.ok) return waistProportion;
-  const hipProportion = readUnit(record.value.hipProportion, 'Hip proportion');
+  const hipProportion = readSlider(record.value.hipProportion, 'body.hipProportion');
   if (!hipProportion.ok) return hipProportion;
-  const armProportion = readUnit(record.value.armProportion, 'Arm proportion');
+  const armProportion = readSlider(record.value.armProportion, 'body.armProportion');
   if (!armProportion.ok) return armProportion;
-  const legProportion = readUnit(record.value.legProportion, 'Leg proportion');
+  const legProportion = readSlider(record.value.legProportion, 'body.legProportion');
   if (!legProportion.ok) return legProportion;
   return {
     ok: true,
@@ -221,6 +268,8 @@ function readBody(value: unknown): Parsed<BodyAppearance> {
 function readHair(value: unknown): Parsed<HairAppearance> {
   const record = readRecord(value, 'Hair');
   if (!record.ok) return record;
+  const keys = exactKeys(record.value, HAIR_KEYS, 'Hair');
+  if (!keys.ok) return keys;
   const hairstyle = readId(record.value.hairstyle, HAIRSTYLES, 'Hairstyle');
   if (!hairstyle.ok) return hairstyle;
   const hairColor = readColor(record.value.hairColor, 'Hair colour');
@@ -240,17 +289,19 @@ function readHair(value: unknown): Parsed<HairAppearance> {
 function readMakeup(value: unknown): Parsed<MakeupAppearance> {
   const record = readRecord(value, 'Makeup');
   if (!record.ok) return record;
+  const keys = exactKeys(record.value, MAKEUP_KEYS, 'Makeup');
+  if (!keys.ok) return keys;
   const makeupPreset = readId(record.value.makeupPreset, MAKEUP_PRESETS, 'Makeup preset');
   if (!makeupPreset.ok) return makeupPreset;
-  const foundationIntensity = readUnit(record.value.foundationIntensity, 'Foundation intensity');
+  const foundationIntensity = readSlider(record.value.foundationIntensity, 'makeup.foundationIntensity');
   if (!foundationIntensity.ok) return foundationIntensity;
-  const blushIntensity = readUnit(record.value.blushIntensity, 'Blush intensity');
+  const blushIntensity = readSlider(record.value.blushIntensity, 'makeup.blushIntensity');
   if (!blushIntensity.ok) return blushIntensity;
   const eyeshadowColor = readColor(record.value.eyeshadowColor, 'Eyeshadow colour');
   if (!eyeshadowColor.ok) return eyeshadowColor;
-  const eyelinerIntensity = readUnit(record.value.eyelinerIntensity, 'Eyeliner intensity');
+  const eyelinerIntensity = readSlider(record.value.eyelinerIntensity, 'makeup.eyelinerIntensity');
   if (!eyelinerIntensity.ok) return eyelinerIntensity;
-  const mascaraIntensity = readUnit(record.value.mascaraIntensity, 'Mascara intensity');
+  const mascaraIntensity = readSlider(record.value.mascaraIntensity, 'makeup.mascaraIntensity');
   if (!mascaraIntensity.ok) return mascaraIntensity;
   const lipstickColor = readColor(record.value.lipstickColor, 'Lipstick colour');
   if (!lipstickColor.ok) return lipstickColor;
@@ -270,6 +321,9 @@ function readMakeup(value: unknown): Parsed<MakeupAppearance> {
 
 function readAccessories(value: unknown): Parsed<AccessoryId[]> {
   if (!Array.isArray(value)) return { ok: false, reason: 'Accessories must be a list.' };
+  if (Object.getOwnPropertyNames(value).some((key) => key !== 'length' && !/^\d+$/.test(key))) {
+    return { ok: false, reason: 'Accessories must be a list.' };
+  }
   if (value.length > MAX_ACCESSORIES) {
     return { ok: false, reason: `Accessories are limited to ${MAX_ACCESSORIES}.` };
   }
@@ -286,6 +340,8 @@ function readAccessories(value: unknown): Parsed<AccessoryId[]> {
 function readClothing(value: unknown): Parsed<ClothingAppearance> {
   const record = readRecord(value, 'Clothing');
   if (!record.ok) return record;
+  const keys = exactKeys(record.value, CLOTHING_KEYS, 'Clothing');
+  if (!keys.ok) return keys;
   const outfit = readId(record.value.outfit, OUTFITS, 'Outfit');
   if (!outfit.ok) return outfit;
   const top = readId(record.value.top, TOPS, 'Top');
@@ -309,12 +365,15 @@ function readClothing(value: unknown): Parsed<ClothingAppearance> {
 }
 
 /**
- * Check an untrusted appearance and return a new object with only known fields.
- * The input is left unchanged. Unknown identifiers and non-finite numbers fail.
+ * Check an untrusted appearance and return a new object.
+ * Unknown properties, unknown ids, and non-finite numbers fail.
+ * The input is left unchanged.
  */
 export function validatePlayerAppearance(value: unknown): AppearanceValidation {
   const record = readRecord(value, 'Appearance');
   if (!record.ok) return record;
+  const keys = exactKeys(record.value, APPEARANCE_KEYS, 'Appearance');
+  if (!keys.ok) return keys;
   const face = readFace(record.value.face);
   if (!face.ok) return face;
   const eyes = readEyes(record.value.eyes);
