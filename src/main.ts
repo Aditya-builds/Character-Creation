@@ -7,6 +7,8 @@ import type { MorphSurface } from './character/model-adapters/surface';
 import { renderDebugPanel } from './character/controls/debug-panel';
 import { renderCategoryPanel, syncSculptInputs } from './character/controls/panel';
 import { renderSkinPanel } from './character/controls/skin-panel';
+import { renderHairPanel } from './character/controls/hair-panel';
+import { renderClothingPanel } from './character/controls/clothing-panel';
 import { controlsForCategory, type SculptAvailability, type SkinAvailability } from './character/controls/sections';
 import {
   canRedo,
@@ -16,12 +18,19 @@ import {
   createEditorState,
   previewSculpt,
   previewSkin,
+  previewHair,
+  equipClothingTop,
+  equipClothingBottom,
+  equipClothingOutfit,
+  previewClothing,
   redo,
   replaceSculptValues,
   resetCategory,
   resetCharacter,
   resetParameter,
   resetSkinSetting,
+  resetHairSetting,
+  resetClothingSetting,
   selectCategory,
   undo,
   type EditorState,
@@ -34,6 +43,8 @@ import {
 } from './character/specification/parameters';
 import type { CharacterSpecification } from './character/specification/document';
 import type { SkinSettings } from './character/specification/skin';
+import type { HairSettings } from './character/specification/hair';
+import type { ClothingSettings } from './character/specification/clothing';
 import { mountCharacterViewer, type ViewerHandle } from './rendering/character-viewer';
 import './style.css';
 
@@ -207,7 +218,7 @@ if (checked.ok) {
       ? { available: true, reason: null }
       : { available: false, reason: 'This model has no painted skin texture, so skin tone, undertone, freckles, and beauty marks are unavailable.' };
     adapter.applyAll(surface, state.specification);
-    viewer?.applySkin(state.specification.skin);
+    applyLook();
     modelStatus.textContent = character.usedFallback ? `${character.modelLabel} · fallback` : character.modelLabel;
     for (const button of viewButtonElements) button.disabled = false;
     resetView.disabled = false;
@@ -284,13 +295,69 @@ function paintPanel(): void {
       onResetSetting: (id) => {
         gestureBefore = null;
         state = resetSkinSetting(state, id);
-        viewer?.applySkin(state.specification.skin);
+        applyLook();
         paint();
       },
       onResetCategory: () => {
         gestureBefore = null;
         state = resetCategory(state, 'skin');
-        viewer?.applySkin(state.specification.skin);
+        applyLook();
+        paint();
+      },
+      onResetCharacter: resetWholeCharacter,
+    });
+    return;
+  }
+  if (panel.hair) {
+    renderHairPanel(inspector, panel, state.specification.hair, {
+      onBegin: beginGesture,
+      onStyle: (style) => commitHair({ style }),
+      onColor: (color) => updateHair({ color }),
+      onHighlight: (highlight) => updateHair({ highlight }),
+      onHighlightAmount: (highlightAmount) => updateHair({ highlightAmount }),
+      onCommit: () => {
+        commitGesture();
+        paint();
+      },
+      onResetSetting: (id) => {
+        gestureBefore = null;
+        state = resetHairSetting(state, id);
+        applyLook();
+        paint();
+      },
+      onResetCategory: () => {
+        gestureBefore = null;
+        state = resetCategory(state, 'hair');
+        applyLook();
+        paint();
+      },
+      onResetCharacter: resetWholeCharacter,
+    });
+    return;
+  }
+  if (panel.clothing) {
+    renderClothingPanel(inspector, panel, state.specification.clothing, {
+      onBegin: beginGesture,
+      onTop: (top) => commitWorn(equipClothingTop(state, top)),
+      onBottom: (bottom) => commitWorn(equipClothingBottom(state, bottom)),
+      onOutfit: (outfit) => commitWorn(equipClothingOutfit(state, outfit)),
+      onTopColor: (topColor) => updateClothing({ topColor }),
+      onBottomColor: (bottomColor) => updateClothing({ bottomColor }),
+      onOutfitColor: (outfitColor) => updateClothing({ outfitColor }),
+      onCommit: () => {
+        commitGesture();
+        paint();
+      },
+      onResetSetting: (id) => {
+        gestureBefore = null;
+        state = resetClothingSetting(state, id);
+        applyLook();
+        paint();
+      },
+      onResetCategory: () => {
+        gestureBefore = null;
+        state = resetCategory(state, 'clothing');
+        applyLook();
         paint();
       },
       onResetCharacter: resetWholeCharacter,
@@ -330,9 +397,42 @@ function commitGesture(): void {
   paintHistory();
 }
 
+function applyLook(): void {
+  viewer?.applySkin(state.specification.skin);
+  viewer?.applyWardrobe(state.specification.hair, state.specification.clothing);
+}
+
+function updateHair(patch: Partial<HairSettings>): void {
+  state = previewHair(state, patch);
+  applyLook();
+}
+
+function commitHair(patch: Partial<HairSettings>): void {
+  gestureBefore = null;
+  const before = state.specification;
+  state = previewHair(state, patch);
+  state = commitPreview(state, before);
+  applyLook();
+  paint();
+}
+
+function updateClothing(patch: Partial<ClothingSettings>): void {
+  state = previewClothing(state, patch);
+  applyLook();
+}
+
+function commitWorn(next: EditorState): void {
+  gestureBefore = null;
+  const before = state.specification;
+  state = next;
+  state = commitPreview(state, before);
+  applyLook();
+  paint();
+}
+
 function updateSkin(patch: Partial<SkinSettings>): void {
   state = previewSkin(state, patch);
-  viewer?.applySkin(state.specification.skin);
+  applyLook();
 }
 
 function commitSkin(patch: Partial<SkinSettings>): void {
@@ -340,7 +440,7 @@ function commitSkin(patch: Partial<SkinSettings>): void {
   const before = state.specification;
   state = previewSkin(state, patch);
   state = commitPreview(state, before);
-  viewer?.applySkin(state.specification.skin);
+  applyLook();
   paint();
 }
 
@@ -349,7 +449,7 @@ function resetWholeCharacter(): void {
   state = resetCharacter(state);
   viewer?.restoreAuthoredMorphs();
   if (surface) adapter.applyAll(surface, state.specification);
-  viewer?.applySkin(state.specification.skin);
+  applyLook();
   paint();
 }
 
@@ -377,7 +477,7 @@ function applyHistory(next: EditorState): void {
   gestureBefore = null;
   state = next;
   if (surface) adapter.applyAll(surface, state.specification);
-  viewer?.applySkin(state.specification.skin);
+  applyLook();
   paint();
 }
 

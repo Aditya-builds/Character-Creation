@@ -15,6 +15,24 @@ import {
   type SkinSettings,
   type SkinSettingId,
 } from './skin';
+import {
+  HAIR_SETTING_IDS,
+  defaultHair,
+  isHairHex,
+  isHairStyle,
+  normalizeHex,
+  type HairSettingId,
+  type HairSettings,
+} from './hair';
+import {
+  CLOTHING_SETTING_IDS,
+  defaultClothing,
+  isClothingBottom,
+  isClothingOutfit,
+  isClothingTop,
+  type ClothingSettingId,
+  type ClothingSettings,
+} from './clothing';
 
 /** Plain character data. No Three.js objects, DOM nodes, or morph target names. */
 export type CharacterSpecification = {
@@ -22,6 +40,8 @@ export type CharacterSpecification = {
   name: string;
   sculpt: Record<SculptParameterId, number>;
   skin: SkinSettings;
+  hair: HairSettings;
+  clothing: ClothingSettings;
 };
 
 export type SpecificationResult =
@@ -30,7 +50,7 @@ export type SpecificationResult =
 
 export const CHARACTER_NAME_LIMIT = 80;
 
-const DOCUMENT_KEYS = ['version', 'name', 'sculpt', 'skin'] as const;
+const DOCUMENT_KEYS = ['version', 'name', 'sculpt', 'skin', 'hair', 'clothing'] as const;
 const SKIN_KEYS = SKIN_SETTING_IDS;
 
 export function neutralSculpt(): Record<SculptParameterId, number> {
@@ -45,6 +65,8 @@ export function createDefaultSpecification(name = 'New character'): CharacterSpe
     name,
     sculpt: neutralSculpt(),
     skin: defaultSkin(),
+    hair: defaultHair(),
+    clothing: defaultClothing(),
   };
 }
 
@@ -54,6 +76,8 @@ export function cloneSpecification(specification: CharacterSpecification): Chara
     name: specification.name,
     sculpt: { ...specification.sculpt },
     skin: { ...specification.skin },
+    hair: { ...specification.hair },
+    clothing: { ...specification.clothing },
   };
 }
 
@@ -89,11 +113,47 @@ export function withNeutralSkinSetting(specification: CharacterSpecification, id
   return withSkin(specification, { ...specification.skin, [id]: defaultSkin()[id] });
 }
 
+export function withHair(specification: CharacterSpecification, hair: HairSettings): CharacterSpecification {
+  const next = cloneSpecification(specification);
+  const color = normalizeHex(hair.color) ?? defaultHair().color;
+  const highlight = normalizeHex(hair.highlight) ?? defaultHair().highlight;
+  next.hair = {
+    style: hair.style,
+    color,
+    highlight,
+    highlightAmount: clampUnit(hair.highlightAmount, defaultHair().highlightAmount),
+  };
+  return next;
+}
+
+export function withNeutralHairSetting(specification: CharacterSpecification, id: HairSettingId): CharacterSpecification {
+  return withHair(specification, { ...specification.hair, [id]: defaultHair()[id] });
+}
+
+export function withClothing(specification: CharacterSpecification, clothing: ClothingSettings): CharacterSpecification {
+  const next = cloneSpecification(specification);
+  next.clothing = {
+    top: clothing.top,
+    bottom: clothing.bottom,
+    outfit: clothing.outfit,
+    topColor: normalizeHex(clothing.topColor) ?? defaultClothing().topColor,
+    bottomColor: normalizeHex(clothing.bottomColor) ?? defaultClothing().bottomColor,
+    outfitColor: normalizeHex(clothing.outfitColor) ?? defaultClothing().outfitColor,
+  };
+  return next;
+}
+
+export function withNeutralClothingSetting(specification: CharacterSpecification, id: ClothingSettingId): CharacterSpecification {
+  return withClothing(specification, { ...specification.clothing, [id]: defaultClothing()[id] });
+}
+
 export function specificationsMatch(left: CharacterSpecification, right: CharacterSpecification): boolean {
   if (left.version !== right.version || left.name !== right.name) return false;
   const sculptMatches = SCULPT_PARAMETER_IDS.every((id) => left.sculpt[id] === right.sculpt[id]);
   const skinMatches = SKIN_SETTING_IDS.every((id) => left.skin[id] === right.skin[id]);
-  return sculptMatches && skinMatches;
+  const hairMatches = HAIR_SETTING_IDS.every((id) => left.hair[id] === right.hair[id]);
+  const clothingMatches = CLOTHING_SETTING_IDS.every((id) => left.clothing[id] === right.clothing[id]);
+  return sculptMatches && skinMatches && hairMatches && clothingMatches;
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -166,8 +226,55 @@ export function validateCharacterSpecification(value: unknown): SpecificationRes
     beautyPlacement: value.skin.beautyPlacement,
     beautyIntensity: value.skin.beautyIntensity as number,
   };
+  if (!isPlainRecord(value.hair)) return { ok: false, reason: 'Character hair data is missing or malformed.' };
+  const hairKeys = Object.getOwnPropertyNames(value.hair);
+  for (const key of hairKeys) {
+    if (!HAIR_SETTING_IDS.includes(key as HairSettingId)) return { ok: false, reason: `Unknown hair property "${key}".` };
+  }
+  for (const key of HAIR_SETTING_IDS) {
+    if (!Object.hasOwn(value.hair, key)) return { ok: false, reason: `Character hair data is missing ${key}.` };
+  }
+  if (!isHairStyle(value.hair.style)) return { ok: false, reason: 'Hairstyle is unsupported.' };
+  if (typeof value.hair.color !== 'string' || !isHairHex(value.hair.color)) {
+    return { ok: false, reason: 'Hair colour must be a hex colour.' };
+  }
+  if (typeof value.hair.highlight !== 'string' || !isHairHex(value.hair.highlight)) {
+    return { ok: false, reason: 'Hair highlight must be a hex colour.' };
+  }
+  if (typeof value.hair.highlightAmount !== 'number' || !Number.isFinite(value.hair.highlightAmount) || value.hair.highlightAmount < 0 || value.hair.highlightAmount > 1) {
+    return { ok: false, reason: 'highlightAmount must be between 0 and 1.' };
+  }
+  const hair: HairSettings = {
+    style: value.hair.style,
+    color: normalizeHex(value.hair.color) ?? defaultHair().color,
+    highlight: normalizeHex(value.hair.highlight) ?? defaultHair().highlight,
+    highlightAmount: value.hair.highlightAmount,
+  };
+  if (!isPlainRecord(value.clothing)) return { ok: false, reason: 'Character clothing data is missing or malformed.' };
+  const clothingKeys = Object.getOwnPropertyNames(value.clothing);
+  for (const key of clothingKeys) {
+    if (!CLOTHING_SETTING_IDS.includes(key as ClothingSettingId)) return { ok: false, reason: `Unknown clothing property "${key}".` };
+  }
+  for (const key of CLOTHING_SETTING_IDS) {
+    if (!Object.hasOwn(value.clothing, key)) return { ok: false, reason: `Character clothing data is missing ${key}.` };
+  }
+  if (!isClothingTop(value.clothing.top)) return { ok: false, reason: 'Top is unsupported.' };
+  if (!isClothingBottom(value.clothing.bottom)) return { ok: false, reason: 'Bottom is unsupported.' };
+  if (!isClothingOutfit(value.clothing.outfit)) return { ok: false, reason: 'Outfit is unsupported.' };
+  for (const key of ['topColor', 'bottomColor', 'outfitColor'] as const) {
+    const color = value.clothing[key];
+    if (typeof color !== 'string' || !isHairHex(color)) return { ok: false, reason: `${key} must be a hex colour.` };
+  }
+  const clothing: ClothingSettings = {
+    top: value.clothing.top,
+    bottom: value.clothing.bottom,
+    outfit: value.clothing.outfit,
+    topColor: normalizeHex(value.clothing.topColor as string) ?? defaultClothing().topColor,
+    bottomColor: normalizeHex(value.clothing.bottomColor as string) ?? defaultClothing().bottomColor,
+    outfitColor: normalizeHex(value.clothing.outfitColor as string) ?? defaultClothing().outfitColor,
+  };
   return {
     ok: true,
-    specification: { version: CHARACTER_SPECIFICATION_VERSION, name, sculpt, skin },
+    specification: { version: CHARACTER_SPECIFICATION_VERSION, name, sculpt, skin, hair, clothing },
   };
 }

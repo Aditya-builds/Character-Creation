@@ -73,6 +73,8 @@ export type CategoryPanel = {
   intro: string;
   sections: ControlSection[];
   skin?: SkinAvailability;
+  hair?: SkinAvailability;
+  clothing?: SkinAvailability;
 };
 
 export type SculptAvailability = {
@@ -190,19 +192,11 @@ export function controlsForCategory(
     return {
       category,
       label,
-      intro: 'The model includes one hair mesh. Catalogue hairstyles are not connected to it.',
-      sections: [
-        {
-          title: 'Hair',
-          controls: [
-            assets('hair.style', 'Hairstyle', 'hairstyle'),
-            note('hair.length', 'Hair length', 'No hair-length asset or control is connected.'),
-            note('hair.texture', 'Hair texture', 'No hair-texture asset or control is connected.'),
-            color('hair.color', 'Hair colour', DEFAULT_PLAYER_APPEARANCE.hair.hairColor),
-            color('hair.highlight', 'Highlights', DEFAULT_PLAYER_APPEARANCE.hair.hairHighlightColor),
-          ],
-        },
-      ],
+      intro: skin.available
+        ? 'Short keeps the painted hair cards and covers the back of the head. Bob and long hair are separate shapes. Wavy, curly, and tied-back styles are not listed because this character has no mesh for them.'
+        : 'This model has no hair mesh to recolour or replace.',
+      sections: [],
+      hair: skin,
     };
   }
   if (category === 'makeup') {
@@ -227,18 +221,14 @@ export function controlsForCategory(
     };
   }
   if (category === 'clothing') {
-    const dress = catalogueChoices('outfit').filter((asset) => asset.id === 'simple-dress');
     return {
       category,
       label,
-      intro: 'No clothing meshes are connected.',
-      sections: [
-        { title: 'Dresses', controls: [{ kind: 'assets', id: 'clothing.dresses', label: 'Dresses', detail: UNCONNECTED, connected: false, assets: dress }] },
-        { title: 'Outfits', controls: [assets('clothing.outfits', 'Outfits', 'outfit', ['simple-dress'])] },
-        { title: 'Tops', controls: [assets('clothing.tops', 'Tops', 'top')] },
-        { title: 'Bottoms', controls: [assets('clothing.bottoms', 'Bottoms', 'bottom')] },
-        { title: 'Shoes', controls: [assets('clothing.shoes', 'Shoes', 'footwear')] },
-      ],
+      intro: skin.available
+        ? 'A dress is worn on its own. A t-shirt and trousers can be worn together. Other catalogue pieces are not listed because they have no mesh.'
+        : 'This model has no body to fit clothing to.',
+      sections: [],
+      clothing: skin,
     };
   }
   return {

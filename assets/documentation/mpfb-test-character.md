@@ -31,6 +31,18 @@ The body mesh `base` uses one material, `TestFemale.body`. Its base colour is th
 
 Skin tone, undertone, freckles, and beauty marks are applied in a shader on `TestFemale.body` only. The shader divides each painted texel by the measured face colour `#e0b79c` and multiplies by the chosen tone, so the painted detail stays. Undertone is a cool, neutral, or warm shift that is scaled back to the same luminance. Freckles are a deterministic hash in the face UV island (about U 0.74–0.99, V 0.28–0.70) and fade out around the measured lip UV. Beauty marks are two fixed positions measured on the mesh: a cheek at UV 0.889, 0.449 and a chin at UV 0.978, 0.517. No extra texture is generated, and the character specification stores only the settings. The fallback model has a flat `Skin` material and no texture, so these controls stay unavailable there.
 
+## Hair and clothing
+
+The hair mesh is `short04`: 983 vertices, 1,050 triangles, a card cap with the RGBA texture `short04_diffuse` (2048×2048). It is skinned to the body skeleton and has no morph targets. It covers the top of the head and leaves the back of the skull bare. Eyebrows and eyelashes are separate materials and are not recolored.
+
+Short hair keeps those cards and adds a shell over the back of the head, generated from the body surface, so the occiput is no longer bare. Bob and long hair replace the cards with a thicker shell of the same head. Long hair continues down the upper back. These shells follow the scalp, so the hairline is the edge of the body triangles and the ears can still show. They are not strand cards. Wavy, curly, ponytail, and tied-back styles are not offered because there is no mesh for them.
+
+Hair colour on the cards divides each texel by the painted hair colour `#222323` and multiplies by the chosen colour, so the strand variation remains. Highlight strength tints the brighter strands. The shells use the same colour, darker at the roots, over a generated strand texture. Eyebrows and eyelashes are separate materials and are not recolored.
+
+Clothing is not in the exported model. The t-shirt, trousers, and dress are shells cut from this body, pushed out from the body centre, with the body's morph deltas and skin weights copied on. A dress is worn alone. The t-shirt and trousers can be worn together. Colour multiplies a generated weave. In the viewport these shells still leave gaps: the shirt does not cover the chest cleanly, the sleeves break along the arms, and the trousers open along the inner leg. They are body-surface cuts, not tailored patterns. Shoes and the other catalogue garments have no mesh and are not listed. The shells carry the same shape-key deltas, so sculpt moves them with the skin. They are not a cloth simulation, and they have not been proven against every body-morph combination.
+
+These shells are generated in the editor from the CC0 body. No extra third-party clothing or hair file was added.
+
 ## Licence
 
 The system assets and the hm08 basemesh are CC0. Copyright 2020 Data Collection AB, Joel Palmius, and Jonas Hauquier.

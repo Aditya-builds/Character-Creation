@@ -15,7 +15,10 @@ import {
 import { createRenderer, disposeRenderer, resizeRenderer } from './renderer';
 import { createScene } from './scene';
 import { applySkinAppearance } from './skin-material';
+import { applyWardrobe, disposeWardrobe } from './wardrobe';
 import type { SkinSettings } from '../character/specification/skin';
+import type { HairSettings } from '../character/specification/hair';
+import type { ClothingSettings } from '../character/specification/clothing';
 
 export type ViewerHandle = {
   showBody: () => void;
@@ -30,6 +33,7 @@ export type ViewerHandle = {
   readMorph: (name: string) => number;
   hasMorph: (name: string) => boolean;
   applySkin: (settings: SkinSettings) => void;
+  applyWardrobe: (hair: HairSettings, clothing: ClothingSettings) => void;
   dispose: () => void;
 };
 
@@ -167,6 +171,9 @@ export function mountCharacterViewer(
     applySkin(settings) {
       if (characterRoot) applySkinAppearance(characterRoot, settings);
     },
+    applyWardrobe(hair, clothing) {
+      if (characterRoot) applyWardrobe(characterRoot, hair, clothing);
+    },
     dispose() {
       stopped = true;
       window.cancelAnimationFrame(frame);
@@ -175,6 +182,7 @@ export function mountCharacterViewer(
       lights.dispose();
       floor.geometry.dispose();
       (floor.material as MeshStandardMaterial).dispose();
+      if (characterRoot) disposeWardrobe(characterRoot);
       characterRoot?.traverse((object) => {
         const mesh = object as Mesh;
         if (!mesh.isMesh) return;

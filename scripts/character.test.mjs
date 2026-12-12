@@ -18,6 +18,11 @@ let sections;
 let authored;
 let skinModel;
 let skinAdjust;
+let hairModel;
+let clothingModel;
+let garmentRegions;
+let hairAdjust;
+let wardrobe;
 
 before(async () => {
   server = await createServer({
@@ -35,6 +40,11 @@ before(async () => {
   authored = await server.ssrLoadModule('/src/character/model-adapters/authored.ts');
   skinModel = await server.ssrLoadModule('/src/character/specification/skin.ts');
   skinAdjust = await server.ssrLoadModule('/src/rendering/skin-adjust.ts');
+  hairModel = await server.ssrLoadModule('/src/character/specification/hair.ts');
+  clothingModel = await server.ssrLoadModule('/src/character/specification/clothing.ts');
+  garmentRegions = await server.ssrLoadModule('/src/rendering/garment-regions.ts');
+  hairAdjust = await server.ssrLoadModule('/src/rendering/hair-adjust.ts');
+  wardrobe = await server.ssrLoadModule('/src/rendering/wardrobe.ts');
 });
 
 after(async () => {
@@ -525,11 +535,12 @@ test('unsupported catalogue controls stay disconnected', () => {
   assert.ok(bodyNotes.every((control) => control.connected === false));
 
   const clothing = sections.controlsForCategory('clothing', availability);
-  const assets = clothing.sections.flatMap((section) => section.controls).flatMap((control) => control.assets ?? []);
-  assert.ok(assets.length > 0);
-  assert.ok(clothing.sections.every((section) => section.controls.every((control) => control.connected !== true)));
-  const joined = JSON.stringify(clothing);
-  assert.equal(joined.includes('3D asset connected'), false);
+  assert.equal(clothing.clothing.available, false);
+  assert.match(clothing.intro, /no body/);
+  assert.equal(clothing.sections.length, 0);
+  const fitted = sections.controlsForCategory('clothing', availability, { available: true, reason: null });
+  assert.equal(fitted.clothing.available, true);
+  assert.match(fitted.intro, /dress/i);
 });
 
 test('the exported GLB keeps the original morphs and stores added shape keys at neutral', () => {
@@ -767,3 +778,126 @@ test('skin controls are available on the painted model and unavailable without o
   assert.match(flat.intro, /unavailable/);
   assert.match(flat.skin.reason, /no painted skin texture/);
 });
+
+test('default hair is the painted short cap and clothing starts empty', () => {
+  const hair = hairModel.defaultHair();
+  const clothing = clothingModel.defaultClothing();
+  assert.equal(hair.style, 'short');
+  assert.equal(hair.color, '#222323');
+  assert.equal(hair.highlightAmount, 0);
+  assert.equal(clothing.top, 'none');
+  assert.equal(clothing.bottom, 'none');
+  assert.equal(clothing.outfit, 'none');
+  assert.deepEqual(clothingModel.wornGarments(clothing), []);
+  const specification = documentModel.createDefaultSpecification();
+  assert.deepEqual(specification.hair, hair);
+  assert.deepEqual(specification.clothing, clothing);
+  assert.equal(hairModel.HAIR_STYLES.includes('curls'), false);
+  assert.equal(hairModel.HAIR_STYLES.includes('short'), true);
+});
+
+test('hair and clothing validation accepts supported choices only', () => {
+  const specification = documentModel.createDefaultSpecification();
+  const saved = JSON.parse(JSON.stringify(specification));
+  saved.hair.style = 'bob';
+  saved.hair.color = '#E6C48A';
+  saved.hair.highlight = '#fff1d6';
+  saved.hair.highlightAmount = 0.4;
+  saved.clothing.top = 'tee';
+  saved.clothing.bottom = 'trousers';
+  saved.clothing.outfit = 'dress';
+  const restored = documentModel.validateCharacterSpecification(saved);
+  assert.equal(restored.ok, true);
+  assert.equal(restored.specification.hair.style, 'bob');
+  assert.equal(restored.specification.hair.color, '#e6c48a');
+  assert.deepEqual(clothingModel.wornGarments(restored.specification.clothing), ['dress']);
+
+  const curls = documentModel.cloneSpecification(specification);
+  curls.hair.style = 'curls';
+  assert.equal(documentModel.validateCharacterSpecification(curls).ok, false);
+  const shoes = documentModel.cloneSpecification(specification);
+  shoes.clothing.top = 'boots';
+  assert.equal(documentModel.validateCharacterSpecification(shoes).ok, false);
+  const missing = documentModel.cloneSpecification(specification);
+  delete missing.hair;
+  assert.equal(documentModel.validateCharacterSpecification(missing).ok, false);
+});
+
+test('a dress replaces the top and trousers, and choosing a top removes the dress', () => {
+  let clothing = clothingModel.defaultClothing();
+  clothing = clothingModel.equipTop(clothing, 'tee');
+  clothing = clothingModel.equipBottom(clothing, 'trousers');
+  assert.deepEqual(clothingModel.wornGarments(clothing), ['tee', 'trousers']);
+  clothing = clothingModel.equipOutfit(clothing, 'dress');
+  assert.deepEqual(clothingModel.wornGarments(clothing), ['dress']);
+  assert.equal(clothing.top, 'tee');
+  clothing = clothingModel.equipTop(clothing, 'tee');
+  assert.equal(clothing.outfit, 'none');
+  assert.deepEqual(clothingModel.wornGarments(clothing), ['tee', 'trousers']);
+});
+
+test('garment regions stay on the body and off the face, and hair colour keeps strand brightness', () => {
+  assert.equal(garmentRegions.inTee([0.12, 1.18, 0.08]), true);
+  assert.equal(garmentRegions.inTee([0, 1.55, 0.1]), false);
+  assert.equal(garmentRegions.inTrousers([0.09, 0.52, 0.01]), true);
+  assert.equal(garmentRegions.inTrousers([0, 1.55, 0]), false);
+  assert.equal(garmentRegions.inDress([0.08, 0.7, 0.02]), true);
+  assert.equal(garmentRegions.inBob([0, 1.55, -0.04]), true);
+  assert.equal(garmentRegions.inBob([0.02, 1.5, 0.12]), false);
+  assert.equal(garmentRegions.inScalpCap([0, 1.55, -0.04]), true);
+  assert.equal(garmentRegions.inLongHair([0, 1.25, -0.04]), true);
+  assert.equal(garmentRegions.styleUsesCards('short'), true);
+  assert.equal(garmentRegions.styleUsesCards('long'), false);
+
+  const reference = hairAdjust.paintedHairLinear();
+  const albedo = reference.slice();
+  const same = hairAdjust.adjustHairColor(albedo, '#222323', '#8a6a52', 0, reference);
+  for (let channel = 0; channel < 3; channel += 1) {
+    assert.ok(Math.abs(same[channel] - albedo[channel]) < 0.02, same[channel]);
+  }
+  const blonde = hairAdjust.adjustHairColor(albedo, '#e6c48a', '#fff1d6', 0, reference);
+  const black = hairAdjust.adjustHairColor(albedo, '#1c1c1c', '#fff1d6', 0, reference);
+  const blondeLuma = blonde[0] * 0.2126 + blonde[1] * 0.7152 + blonde[2] * 0.0722;
+  const blackLuma = black[0] * 0.2126 + black[1] * 0.7152 + black[2] * 0.0722;
+  assert.ok(blondeLuma > blackLuma);
+  const highlighted = hairAdjust.adjustHairColor([0.2, 0.2, 0.2], '#222323', '#e6c48a', 1, reference);
+  const plain = hairAdjust.adjustHairColor([0.2, 0.2, 0.2], '#222323', '#e6c48a', 0, reference);
+  assert.ok(highlighted[0] > plain[0]);
+  assert.equal(hairAdjust.materialReceivesHairColor('TestFemale.short04'), true);
+  for (const name of hairAdjust.HAIR_EXCLUDED_MATERIALS) {
+    assert.equal(hairAdjust.materialReceivesHairColor(name), false, name);
+  }
+  assert.equal(wardrobe.appearanceSwapAllocatesGeometry(), false);
+});
+
+test('hair and clothing undo, redo, and reset without touching sculpt', () => {
+  let state = editorState.createEditorState();
+  const beforeHair = state.specification;
+  state = editorState.previewHair(state, { style: 'long', color: '#e6c48a' });
+  state = editorState.commitPreview(state, beforeHair);
+  const beforeDress = state.specification;
+  state = editorState.equipClothingOutfit(state, 'dress');
+  state = editorState.commitPreview(state, beforeDress);
+  assert.equal(state.specification.hair.style, 'long');
+  assert.equal(state.specification.clothing.outfit, 'dress');
+  assert.equal(state.specification.sculpt.chestWidth, 0.5);
+  state = editorState.undo(state);
+  assert.equal(state.specification.clothing.outfit, 'none');
+  assert.equal(state.specification.hair.style, 'long');
+  state = editorState.undo(state);
+  assert.equal(state.specification.hair.style, 'short');
+  state = editorState.redo(state);
+  assert.equal(state.specification.hair.style, 'long');
+  state = editorState.resetCategory(state, 'hair');
+  assert.equal(state.specification.hair.style, 'short');
+  assert.equal(state.specification.clothing.outfit, 'none');
+  state = editorState.resetCharacter(state);
+  assert.equal(state.specification.clothing.top, 'none');
+  assert.equal(state.specification.hair.color, '#222323');
+  assert.equal(state.specification.sculpt.chestWidth, 0.5);
+  const roundTrip = documentModel.validateCharacterSpecification(JSON.parse(JSON.stringify(documentModel.createDefaultSpecification())));
+  assert.equal(roundTrip.ok, true);
+  assert.equal(roundTrip.specification.hair.style, 'short');
+  assert.deepEqual(clothingModel.wornGarments(roundTrip.specification.clothing), []);
+});
+
