@@ -1,0 +1,36 @@
+# MPFB test character
+
+This file is a pipeline test. It does not replace `assets/models/base-human.glb`.
+
+## Files
+
+- `assets/blender/mpfb-test-female.blend`
+- `assets/models/mpfb-test-female.glb`
+
+## What was generated
+
+Blender 5.4.0 Alpha (hash 353a351c3e3f) with MPFB 2.0.18, in an isolated Blender profile. The open Blender session was not modified.
+
+The character is an adult female (gender 0, age 0.5, caucasian 1, other macros at 0.5) on the MakeHuman hm08 basemesh. Helpers were removed. The game-engine rig has 53 bones. 44 modelling targets were loaded as shape keys at weight 0, plus two macro keys. The mesh and the rest bones were rotated 180 degrees around Z so the face points the same way as the production model.
+
+Assets, all from the official CC0 system pack:
+
+- Skin: `young_caucasian_female`
+- Eyes: `low-poly` with `brown.mhmat`
+- Eyebrows: `eyebrow001`
+- Eyelashes: `eyelashes01`
+- Teeth: `teeth_base`
+- Tongue: `tongue01`
+- Hair: `short04`
+
+No clothing was added. No subdivision was applied. Textures are 2048 or smaller.
+
+## Licence
+
+The system assets and the hm08 basemesh are CC0. Copyright 2020 Data Collection AB, Joel Palmius, and Jonas Hauquier.
+
+https://static.makehumancommunity.org/about/license.html
+
+The MPFB addon itself is GPL-3.0-or-later. The addon code is not included in this repository. The exported mesh is the CC0 basemesh, not a copy of the addon.
+
+This specimen is one phenotype chosen so the skin and the body match. It is not the application's default person.
