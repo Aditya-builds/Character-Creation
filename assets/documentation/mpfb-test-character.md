@@ -1,5 +1,7 @@
 # MPFB test character
 
+The viewer loads `assets/models/base-mesh-female.glb` instead of this test character. That file is "Base Mesh Female with Rig and Textures" by massimojaver, CC BY 4.0, from https://sketchfab.com/3d-models/base-mesh-female-with-rig-and-textures-cae1b75bea294b6bae9ab5d06c086089. It has a skeleton and textures, and no shape keys. The viewer hides that file's hair and underwear. Hair is `assets/models/long-black-hair.glb`, "Long Black Hair for Character" by Marc Sawyer, CC BY 4.0, from https://sketchfab.com/3d-models/long-black-hair-for-character-6c06611cf3454b978c01bb98368198b2. A shirt and a skirt are generated from this body's surface. Skin, hair, and clothing sliders stay off because they were built for the test mesh below. `assets/models/base-human.glb` is still the fallback if the active file fails to load.
+
 This file is a pipeline test. It does not replace `assets/models/base-human.glb`.
 
 ## Files

@@ -15,6 +15,7 @@ import {
 import { createRenderer, disposeRenderer, resizeRenderer } from './renderer';
 import { createScene } from './scene';
 import { applySkinAppearance } from './skin-material';
+import { disposeBaseMeshLook, presentBaseMesh } from './base-mesh-look';
 import { applyWardrobe, disposeWardrobe } from './wardrobe';
 import type { SkinSettings } from '../character/specification/skin';
 import type { HairSettings } from '../character/specification/hair';
@@ -116,12 +117,14 @@ export function mountCharacterViewer(
   tick();
 
   loadCharacter()
-    .then((character) => {
+    .then(async (character) => {
       if (stopped) return;
       characterRoot = character.root;
       authoredMorphs = captureMorphInfluences(character.root);
       scene.add(character.root);
-      bounds = character.bounds;
+      if (character.modelId === 'base-mesh-female') await presentBaseMesh(character.root, scene);
+      if (stopped) return;
+      bounds = new Box3().setFromObject(character.root);
       headBounds = character.headBounds;
       const height = bounds.max.y - bounds.min.y;
       controls.minDistance = Math.max(0.35, height * 0.22);
@@ -182,7 +185,10 @@ export function mountCharacterViewer(
       lights.dispose();
       floor.geometry.dispose();
       (floor.material as MeshStandardMaterial).dispose();
-      if (characterRoot) disposeWardrobe(characterRoot);
+      if (characterRoot) {
+        disposeBaseMeshLook(characterRoot);
+        disposeWardrobe(characterRoot);
+      }
       characterRoot?.traverse((object) => {
         const mesh = object as Mesh;
         if (!mesh.isMesh) return;

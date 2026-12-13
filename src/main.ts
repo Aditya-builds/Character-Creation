@@ -216,7 +216,12 @@ if (checked.ok) {
     morphNames = character.morphNames;
     skinSupport = character.modelId === 'mpfb-test-female' && !character.usedFallback
       ? { available: true, reason: null }
-      : { available: false, reason: 'This model has no painted skin texture, so skin tone, undertone, freckles, and beauty marks are unavailable.' };
+      : {
+          available: false,
+          reason: character.modelId === 'base-mesh-female'
+            ? 'This character keeps the hair, skin, and clothes from its file. The sliders were built for the test mesh.'
+            : 'This model has no painted skin texture, so skin tone, undertone, freckles, and beauty marks are unavailable.',
+        };
     adapter.applyAll(surface, state.specification);
     applyLook();
     modelStatus.textContent = character.usedFallback ? `${character.modelLabel} · fallback` : character.modelLabel;

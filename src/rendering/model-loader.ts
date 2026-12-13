@@ -1,8 +1,10 @@
 import {
   Box3,
+  LinearSRGBColorSpace,
   Mesh,
   MeshStandardMaterial,
   SkinnedMesh,
+  SRGBColorSpace,
   Vector3,
   type BufferGeometry,
   type Material,
@@ -100,9 +102,15 @@ function meshesOf(root: Object3D): Mesh[] {
   return meshes;
 }
 
+function materialName(mesh: Mesh): string {
+  const material = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+  return material?.name ?? '';
+}
+
 function bodyMesh(root: Object3D): Mesh | null {
   const meshes = meshesOf(root);
   const named = meshes.find((mesh) => mesh.name === 'Body');
+  const headSkin = meshes.find((mesh) => materialName(mesh) === 'Std_Skin_Head');
   let morphed: Mesh | null = null;
   let morphCount = 0;
   for (const mesh of meshes) {
@@ -112,7 +120,7 @@ function bodyMesh(root: Object3D): Mesh | null {
       morphCount = count;
     }
   }
-  return morphed ?? named ?? null;
+  return morphed ?? named ?? headSkin ?? null;
 }
 
 function headBounds(root: Object3D, bounds: Box3): Box3 {
@@ -167,6 +175,62 @@ function materialsOf(mesh: Mesh): Material[] {
  */
 const OPAQUE_EXPORTED_MESHES = new Set(['base', 'tongue01', 'Body', 'Tongue']);
 
+/** Card-alpha correction applies only to the MPFB export and the hm08 fallback. */
+const LEGACY_CARD_MESHES = new Set([
+  'base',
+  'eyebrow001',
+  'eyelashes01',
+  'low-poly',
+  'short04',
+  'teeth_base',
+  'tongue01',
+  'Body',
+  'Eyes',
+  'Teeth',
+  'Tongue',
+]);
+
+type SpecularGlossinessDef = {
+  diffuseFactor?: number[];
+  diffuseTexture?: { index: number };
+  glossinessFactor?: number;
+};
+
+type MaterialParams = {
+  color?: { setRGB: (r: number, g: number, b: number, colorSpace: typeof LinearSRGBColorSpace) => void };
+  opacity?: number;
+  roughness?: number;
+  metalness?: number;
+};
+
+/**
+ * Three no longer reads KHR_materials_pbrSpecularGlossiness. This Sketchfab
+ * file stores every colour in that extension, and a missing map would leave
+ * the metalness default at 1, which turns the body into a mirror.
+ */
+function registerSpecularGlossiness(loader: GLTFLoader): void {
+  loader.register((parser) => ({
+    name: 'KHR_materials_pbrSpecularGlossiness',
+    extendMaterialParams(materialIndex: number, materialParams: MaterialParams) {
+      const materials = (parser.json as { materials?: { extensions?: Record<string, SpecularGlossinessDef> }[] }).materials;
+      const extension = materials?.[materialIndex]?.extensions?.KHR_materials_pbrSpecularGlossiness;
+      if (!extension) return null;
+      const pending: Promise<unknown>[] = [];
+      const factor = extension.diffuseFactor;
+      if (Array.isArray(factor) && materialParams.color) {
+        materialParams.color.setRGB(factor[0] ?? 1, factor[1] ?? 1, factor[2] ?? 1, LinearSRGBColorSpace);
+        if (factor[3] !== undefined) materialParams.opacity = factor[3];
+      }
+      if (extension.diffuseTexture) {
+        pending.push(parser.assignTexture(materialParams, 'map', extension.diffuseTexture, SRGBColorSpace));
+      }
+      materialParams.roughness = 1 - (extension.glossinessFactor ?? 1);
+      materialParams.metalness = 0;
+      return Promise.all(pending);
+    },
+  }));
+}
+
 function exportedMeshName(gltf: GLTF, mesh: Mesh): string {
   const index = gltf.parser.associations.get(mesh)?.meshes;
   const meshes = gltf.parser.json.meshes as { name?: string }[] | undefined;
@@ -183,6 +247,7 @@ function exportedMeshName(gltf: GLTF, mesh: Mesh): string {
 function settleMaterials(gltf: GLTF): void {
   for (const mesh of meshesOf(gltf.scene)) {
     const name = exportedMeshName(gltf, mesh);
+    if (!LEGACY_CARD_MESHES.has(name)) continue;
     const opaque = OPAQUE_EXPORTED_MESHES.has(name);
     const fineCard = name.includes('eyebrow') || name.includes('eyelash');
     for (const material of materialsOf(mesh)) {
@@ -193,6 +258,20 @@ function settleMaterials(gltf: GLTF): void {
       material.polygonOffset = !opaque;
       material.polygonOffsetFactor = opaque ? 0 : -2;
       material.polygonOffsetUnits = opaque ? 0 : -2;
+      material.needsUpdate = true;
+    }
+  }
+}
+
+/** Hair and lashes in the Sketchfab file are blended and do not write depth. */
+function settleHairCutouts(root: Object3D): void {
+  for (const mesh of meshesOf(root)) {
+    for (const material of materialsOf(mesh)) {
+      if (!(material instanceof MeshStandardMaterial)) continue;
+      if (!/hair|eyelash|scalp/i.test(material.name)) continue;
+      material.transparent = false;
+      material.depthWrite = true;
+      material.alphaTest = 0.35;
       material.needsUpdate = true;
     }
   }
@@ -234,9 +313,12 @@ function morphNames(root: Object3D): string[] {
 
 async function loadModel(id: CharacterModelId): Promise<LoadedCharacter> {
   const model = CHARACTER_MODELS[id];
-  const gltf = await new GLTFLoader().loadAsync(model.url);
+  const loader = new GLTFLoader();
+  registerSpecularGlossiness(loader);
+  const gltf = await loader.loadAsync(model.url);
   const root = gltf.scene;
   settleMaterials(gltf);
+  settleHairCutouts(root);
 
   let triangles = 0;
   let hasSkeleton = false;

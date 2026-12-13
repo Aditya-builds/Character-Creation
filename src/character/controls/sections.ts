@@ -183,7 +183,7 @@ export function controlsForCategory(
       label,
       intro: skin.available
         ? 'Tone and undertone recolour the painted body texture and keep its detail. Freckles and beauty marks are drawn on the face. Eyes, teeth, tongue, hair, brows, and lashes stay on their own materials.'
-        : 'This model has no painted skin texture, so skin tone, undertone, freckles, and beauty marks are unavailable.',
+        : 'Skin tone, undertone, freckles, and beauty marks are unavailable on this mesh. They only adjust the test character.',
       sections: [],
       skin,
     };
@@ -194,7 +194,7 @@ export function controlsForCategory(
       label,
       intro: skin.available
         ? 'Short keeps the painted hair cards and covers the back of the head. Bob and long hair are separate shapes. Wavy, curly, and tied-back styles are not listed because this character has no mesh for them.'
-        : 'This model has no hair mesh to recolour or replace.',
+        : 'Hair colour and style sliders are unavailable on this mesh. They only apply to the test character.',
       sections: [],
       hair: skin,
     };
@@ -226,7 +226,7 @@ export function controlsForCategory(
       label,
       intro: skin.available
         ? 'A dress is worn on its own. A t-shirt and trousers can be worn together. Other catalogue pieces are not listed because they have no mesh.'
-        : 'This model has no body to fit clothing to.',
+        : 'Clothing sliders are unavailable on this mesh. They only fit the test character.',
       sections: [],
       clothing: skin,
     };

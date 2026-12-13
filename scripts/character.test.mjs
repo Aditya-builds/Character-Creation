@@ -536,7 +536,7 @@ test('unsupported catalogue controls stay disconnected', () => {
 
   const clothing = sections.controlsForCategory('clothing', availability);
   assert.equal(clothing.clothing.available, false);
-  assert.match(clothing.intro, /no body/);
+  assert.match(clothing.intro, /unavailable/);
   assert.equal(clothing.sections.length, 0);
   const fitted = sections.controlsForCategory('clothing', availability, { available: true, reason: null });
   assert.equal(fitted.clothing.available, true);
